@@ -3,6 +3,7 @@ import { chatApi, socketClient, uploadApi } from "../services";
 import type { AttachmentRef, LocalMessage, Message } from "../types/message";
 import type { RichContent } from "../types/content";
 import { useConnectionState } from "./useConnectionState";
+import type { ConnectionState } from "../services/socketClient";
 
 function bySeq(a: LocalMessage, b: LocalMessage): number {
   if (a.seq !== b.seq) return a.seq - b.seq;
@@ -50,6 +51,8 @@ export function useChat(displayName: string, roomId: string): UseChatResult {
   const [loading, setLoading] = useState(true);
   const messagesRef = useRef<LocalMessage[]>([]);
   const connState = useConnectionState();
+  const prevConnStateRef = useRef<ConnectionState>(connState);
+  const historyFailedRef = useRef(false);
 
   // Reset khi đổi room (render-phase reset, theo khuyến nghị React)
   const [prevRoomId, setPrevRoomId] = useState(roomId);
@@ -66,16 +69,21 @@ export function useChat(displayName: string, roomId: string): UseChatResult {
   // Join room + tải lịch sử khi đổi room; leave room cũ + gỡ listener nhờ cleanup
   useEffect(() => {
     let cancelled = false;
+    historyFailedRef.current = false;
     socketClient.joinRoom(roomId);
     chatApi
       .getHistory(roomId)
       .then((history) => {
         if (cancelled) return;
+        historyFailedRef.current = false;
         setMessages((prev) => mergeDedupe(prev, history.map(toLocal)));
         setLoading(false);
       })
       .catch(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          historyFailedRef.current = true;
+          setLoading(false);
+        }
       });
     return () => {
       cancelled = true;
@@ -113,29 +121,38 @@ export function useChat(displayName: string, roomId: string): UseChatResult {
 
   // Sau khi kết nối lại: tải phần bỏ lỡ theo seq cuối đã nhận (+ đồng bộ sửa/thu hồi gần nhất)
   useEffect(() => {
-    if (connState !== "connected") return;
+    const prevConnState = prevConnStateRef.current;
+    prevConnStateRef.current = connState;
+
+    if (connState !== "connected" || prevConnState === "connected") return;
+
     const lastSeq = messagesRef.current.reduce(
       (max, m) => (Number.isFinite(m.seq) ? Math.max(max, m.seq) : max),
       0
     );
-    let cancelled = false;
-    chatApi
-      .getHistoryAfter(roomId, lastSeq)
-      .then((missed) => {
-        if (cancelled || missed.length === 0) return;
-        setMessages((prev) => mergeDedupe(prev, missed.map(toLocal)));
-      })
-      .catch(() => undefined);
 
+    if (lastSeq === 0 && !historyFailedRef.current) return;
+
+    let cancelled = false;
     if (lastSeq > 0) {
       chatApi
-        .getHistory(roomId)
-        .then((latest) => {
-          if (cancelled || latest.length === 0) return;
-          setMessages((prev) => mergeDedupe(prev, latest.map(toLocal)));
+        .getHistoryAfter(roomId, lastSeq)
+        .then((missed) => {
+          if (cancelled || missed.length === 0) return;
+          setMessages((prev) => mergeDedupe(prev, missed.map(toLocal)));
         })
         .catch(() => undefined);
     }
+
+    chatApi
+      .getHistory(roomId)
+      .then((latest) => {
+        if (cancelled) return;
+        historyFailedRef.current = false;
+        if (latest.length === 0) return;
+        setMessages((prev) => mergeDedupe(prev, latest.map(toLocal)));
+      })
+      .catch(() => undefined);
 
     return () => {
       cancelled = true;

@@ -1,6 +1,6 @@
 # Bằng chứng kiểm chứng & Báo cáo lỗi (Evidence & Bug Report)
 
-Tài liệu này tổng hợp kết quả kiểm chứng thực tế trên hệ thống đang chạy (`client` tại `http://localhost:5173`, `server` với `DEV_FAULTS=1` tại `http://localhost:3000`, cơ sở dữ liệu MongoDB Atlas `roomly`, lưu trữ tại `server/uploads/`).
+Tài liệu này tổng hợp kết quả kiểm chứng thực tế trên hệ thống đang chạy (`client` tại `http://localhost:5173`, `server` với `DEV_FAULTS=1` tại `http://localhost:3000`, cơ sở dữ liệu MongoDB Atlas `roomly`, lưu trữ ảnh trên S3-compatible object storage `roomly-uploads` (SeaweedFS, `localhost:8333`), chạy lại ngày 2026-11-30 sau commit `add s3-compatible object storage` và `fix bugs`).
 
 ---
 
@@ -9,9 +9,10 @@ Tài liệu này tổng hợp kết quả kiểm chứng thực tế trên hệ 
 - **Server (`cd server && npm test && npm run typecheck`)**:
   - `test/sanitize.test.ts`: 5/5 passed
   - `test/images.test.ts`: 5/5 passed
+  - `test/s3.test.ts`: 2/2 passed (driver lưu trữ S3-compatible)
   - `test/messages.int.test.ts`: 6/6 passed
   - `test/socket.int.test.ts`: 2/2 passed
-  - Tổng: **18/18 tests passed**, `tsc --noEmit` **0 errors**.
+  - Tổng: **20/20 tests passed** (5 test files), `tsc --noEmit` **0 errors**.
 - **Client (`cd client && npm run build && npm run lint`)**:
   - `tsc -b && vite build`: **passed**
   - `oxlint`: **0 errors** (2 Fast-Refresh warnings ở `useTheme.tsx`, `useToast.tsx`).
@@ -35,15 +36,19 @@ Video ghi lại phiên chạy đa tab của Tab 1: [`docs/evidence/multitab-demo
 GET /api/rooms -> 200
 GET /api/rooms/chung/messages?limit=50 -> 200
 GET /api/rooms/chung/messages?after=0&limit=200 -> 200
+GET /files/images/2026/11/img_y5qXQULWf3l2SX06YKQefg.jpg -> 200
 POST /api/images -> 201
-GET /files/images/2026/11/img_03_YOsGEIJrFhUgSGQ30YA.png -> 200
-(sau reload + reconnect)
+GET /files/images/2026/11/img_L-Mv8vG_t1v1GyjWDXpFaA.png -> 200
+(sau reload)
 GET /api/rooms/chung/messages?limit=50 -> 200
-GET /files/images/2026/11/img_03_YOsGEIJrFhUgSGQ30YA.png -> 200
 GET /api/rooms/chung/messages?after=0&limit=200 -> 200
+GET /files/images/2026/11/img_L-Mv8vG_t1v1GyjWDXpFaA.png -> 200
+GET /files/images/2026/11/img_03_YOsGEIJrFhUgSGQ30YA.png -> 404   (ảnh cũ, xem Bug #2)
 (khi bật failUploads=1)
 POST /api/images -> 500
 ```
+
+> Lưu ý: ở lần chạy này Chromium `setOffline(true)` không luôn đóng WebSocket đang mở nên Tab 1 có thể nhận tin bỏ lỡ qua `message:new` thay vì `GET ...?after=<lastSeq>`; kết quả hiển thị (đúng 1 bản ghi, không lặp) vẫn đúng.
 
 ---
 
@@ -51,17 +56,17 @@ POST /api/images -> 500
 
 Đối chiếu trực tiếp tin nhắn có ảnh đầu tiên của Tab 1 (`An` trong `#chung`):
 
-- **Trên giao diện & Network**: Ảnh tải qua `GET /files/images/2026/11/img_03_YOsGEIJrFhUgSGQ30YA.png` (`200 OK`).
+- **Trên giao diện & Network**: Ảnh tải qua `GET /files/images/2026/11/img_L-Mv8vG_t1v1GyjWDXpFaA.png` (`200 OK`).
 - **Trong MongoDB `roomly.rooms`**:
-  - `_id: "chung"`, `lastSeq: 4` (tăng nguyên tử theo từng tin nhắn).
+  - `_id: "chung"`, `lastSeq: 27` (tăng nguyên tử theo từng tin nhắn).
   - `_id: "web"`, `lastSeq: 0`.
-- **Trong MongoDB `roomly.messages`** (`seq: 1`):
+- **Trong MongoDB `roomly.messages`** (`seq: 24`):
   ```json
   {
-    "_id": "6b0d72d9cc1bb06b4b04f1fc",
+    "_id": "6b0d8c8686c0a027b224db89",
     "roomId": "chung",
     "seq": 1,
-    "clientMessageId": "703c7926-4115-4865-96a0-1150ce6bb6b3",
+    "clientMessageId": "f7ad3258-dc23-42fb-a15a-fb915d7612e5",
     "displayName": "An",
     "content": {
       "format": "tiptap-json",
@@ -72,35 +77,35 @@ POST /api/images -> 500
           {
             "type": "paragraph",
             "content": [
-              { "type": "text", "text": "EVIDENCE_RT_1796043481205 " },
+              { "type": "text", "text": "EVIDENCE_RT_1796050049003 " },
               { "type": "text", "text": "bold-text", "marks": [{ "type": "bold" }] }
             ]
           }
         ]
       }
     },
-    "imageId": "img_03_YOsGEIJrFhUgSGQ30YA",
-    "createdAt": "2026-11-30T12:58:01.835Z"
+    "imageId": "img_L-Mv8vG_t1v1GyjWDXpFaA",
+    "createdAt": "2026-11-30T14:47:34.641Z"
   }
   ```
 - **Trong MongoDB `roomly.images`**:
   ```json
   {
-    "_id": "img_03_YOsGEIJrFhUgSGQ30YA",
-    "storageKey": "images/2026/11/img_03_YOsGEIJrFhUgSGQ30YA.png",
+    "_id": "img_L-Mv8vG_t1v1GyjWDXpFaA",
+    "storageKey": "images/2026/11/img_L-Mv8vG_t1v1GyjWDXpFaA.png",
     "mimeType": "image/png",
-    "size": 158,
+    "size": 7849,
     "width": 64,
     "height": 64,
     "originalName": "sample-64x64.png",
     "status": "attached",
-    "createdAt": "2026-11-30T12:58:01.602Z",
-    "attachedAt": "2026-11-30T12:58:01.835Z",
-    "messageId": "6b0d72d9cc1bb06b4b04f1fc"
+    "createdAt": "2026-11-30T14:47:33.576Z",
+    "attachedAt": "2026-11-30T14:47:34.641Z",
+    "messageId": "6b0d8c8686c0a027b224db89"
   }
   ```
-- **Trên kho lưu trữ (`server/uploads/`)**:
-  - File `server/uploads/images/2026/11/img_03_YOsGEIJrFhUgSGQ30YA.png` tồn tại trên đĩa, kích thước khớp chính xác **158 bytes**.
+- **Trên kho lưu trữ (S3 bucket `roomly-uploads`)**:
+  - Object `images/2026/11/img_L-Mv8vG_t1v1GyjWDXpFaA.png` tồn tại: `HEAD http://localhost:8333/roomly-uploads/...` → `200`; tải qua `GET /files/images/...` → `200 image/png`, **7849 bytes**, khớp `size` trong `roomly.images`.
 
 ---
 
@@ -116,10 +121,10 @@ POST /api/images -> 500
        }
      }
      ```
-   - Không tạo bản ghi trong `images`, không ghi file xuống `server/uploads/`.
+   - Không tạo bản ghi trong `images`, không ghi object nào lên kho lưu trữ (`roomly.images` có 0 bản ghi `originalName: "fake.png"`).
 2. **Chèn mã độc XSS qua Socket.IO (`message:send`)**:
    - Payload gửi lên chứa node `{ "type": "script", "content": [{ "type": "text", "text": "alert(1)" }] }` và link `{ "type": "link", "attrs": { "href": "javascript:alert(1)" } }`.
-   - Server làm sạch theo allowlist trước khi lưu (`seq: 4` trong `roomly.messages`): node `script` bị loại bỏ (chỉ giữ text thuần `"alert(1)"`), mark `link` chứa `javascript:` bị loại bỏ hoàn toàn (chỉ giữ text `"Click me"`).
+   - Server làm sạch theo allowlist trước khi lưu (`seq: 27` trong `roomly.messages`): node `script` bị loại bỏ (chỉ giữ text thuần `"alert(1)"`), mark `link` chứa `javascript:` bị loại bỏ hoàn toàn (chỉ giữ text `"Click me"`).
 
 ---
 
@@ -137,3 +142,13 @@ POST /api/images -> 500
   - Trong `client/src/hooks/useChat.ts`, `useEffect` đồng bộ sau reconnect phụ thuộc vào `[connState, roomId]`. Khi `connState` chuyển sang `"connected"` lúc mới vào trang (hoặc khi `roomId` đổi trong lúc đang `"connected"`), `messagesRef.current` vẫn đang rỗng nên `lastSeq = 0`, khiến nhánh reconnect gọi `getHistoryAfter(roomId, 0)`.
 - **Hướng khắc phục đề xuất**:
   - Chỉ chạy `getHistoryAfter` khi `connState` chuyển từ trạng thái mất kết nối (`reconnecting`/`disconnected`) sang `connected` với `lastSeq > 0`, hoặc hợp nhất với luồng tải lịch sử ban đầu theo `roomId`.
+- **Trạng thái**: **Đã khắc phục** — `client/src/hooks/useChat.ts` theo dõi `prevConnStateRef` và `historyFailedRef` để không gọi `getHistoryAfter(roomId, 0)` khi vào phòng, đổi phòng hoặc reload.
+
+### Bug #2: Ảnh tạo trước khi chuyển sang S3 trả `404`
+
+- **Mức độ**: Thấp–trung bình (chỉ ảnh cũ; dữ liệu mới không bị ảnh hưởng).
+- **Cách tái hiện**: Mở `#chung`, DevTools → Network; tin nhắn cũ có `imageId: img_03_YOsGEIJrFhUgSGQ30YA` gọi `GET /files/images/2026/11/img_03_YOsGEIJrFhUgSGQ30YA.png`.
+- **Kết quả thực tế**: `404` (bản ghi `images` còn trong MongoDB nhưng object không có trong bucket S3).
+- **Nguyên nhân**: Commit `add s3-compatible object storage` đổi `STORAGE_DRIVER` mặc định sang `s3`; file cũ chỉ nằm trong `server/uploads/` nên không được chuyển lên bucket.
+- **Quyết định**: Ảnh chỉ được phục vụ từ S3 (không fallback sang `server/uploads/`, không migrate). Tin nhắn có ảnh lỗi `img_03_YOsGEIJrFhUgSGQ30YA` được coi là dữ liệu cũ không hợp lệ và sẽ bị xóa sau.
+- **Trạng thái**: **Không sửa (chấp nhận)** — dữ liệu cũ sẽ được dọn riêng.
