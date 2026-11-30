@@ -12,7 +12,7 @@ export function createFilesRouter(
 
   router.get("/{*key}", async (req, res) => {
     const key = req.path.replace(/^\/+/, "");
-    if (!key || !storage.resolvePath) {
+    if (!key) {
       throw new AppError("NOT_FOUND", "Không tìm thấy tệp");
     }
 
@@ -21,18 +21,35 @@ export function createFilesRouter(
       throw new AppError("NOT_FOUND", "Không tìm thấy tệp");
     }
 
-    let filePath: string;
-    try {
-      filePath = storage.resolvePath(key);
-      await fs.access(filePath);
-    } catch {
-      throw new AppError("NOT_FOUND", "Không tìm thấy tệp");
+    if (storage.resolvePath) {
+      let filePath: string;
+      try {
+        filePath = storage.resolvePath(key);
+        await fs.access(filePath);
+      } catch {
+        throw new AppError("NOT_FOUND", "Không tìm thấy tệp");
+      }
+
+      res.setHeader("Content-Type", img.mimeType);
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      res.sendFile(filePath);
+      return;
     }
 
-    res.setHeader("Content-Type", img.mimeType);
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-    res.sendFile(filePath);
+    if (storage.get) {
+      const data = await storage.get(key);
+      if (!data) {
+        throw new AppError("NOT_FOUND", "Không tìm thấy tệp");
+      }
+      res.setHeader("Content-Type", img.mimeType);
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      res.send(data);
+      return;
+    }
+
+    throw new AppError("NOT_FOUND", "Không tìm thấy tệp");
   });
 
   return router;

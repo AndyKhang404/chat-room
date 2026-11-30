@@ -7,11 +7,19 @@
 - **`client/`**: React 19 + TypeScript + Vite + Tailwind CSS v4 + Tiptap v3 (`tiptap-json`).
 - **`server/`**: Node.js 24 + Express 5 + Socket.IO 4 + MongoDB official driver (`mongodb`) + `zod` + `sharp` + `file-type`.
 - **Database (MongoDB Atlas, db `roomly`)**: 3 collections `rooms`, `messages`, `images` với `$jsonSchema` validator và unique index trên `clientMessageId` + `(roomId, seq)`.
-- **Storage**: `StorageDriver` abstraction (`LocalStorageDriver` lưu tại `server/uploads/`, sẵn sàng mở rộng sang Cloudflare R2).
+- **Storage**: `StorageDriver` abstraction (`S3StorageDriver` mặc định với SeaweedFS/S3/Cloudflare R2, hoặc `LocalStorageDriver` lưu tại `server/uploads/`).
 
 ## Cài đặt & khởi chạy
 
-### 1. Server
+### 1. Object Storage (SeaweedFS qua Docker)
+
+```bash
+docker compose up -d
+```
+
+Khởi chạy container SeaweedFS (S3 API tại `http://localhost:8333`). Server sẽ tự tạo bucket `roomly-uploads` khi khởi động.
+
+### 2. Server
 
 ```bash
 cd server
@@ -21,7 +29,7 @@ cp .env.example .env
 npm run dev
 ```
 
-Server chạy mặc định tại `http://localhost:3000`. Khi khởi động, server tự kiểm tra schema/indexes và seed 2 phòng mặc định (`chung`, `web`).
+Server chạy mặc định tại `http://localhost:3000`. Khi khởi động, server tự kiểm tra schema/indexes, tạo bucket S3 (nếu chưa có) và seed 2 phòng mặc định (`chung`, `web`).
 
 ### 2. Client
 

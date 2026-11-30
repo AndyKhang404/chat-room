@@ -8,7 +8,9 @@ import { FaultController } from "./dev/faults.js";
 import { createApp } from "./http/app.js";
 import { startCleanupJob } from "./jobs/cleanupImages.js";
 import { attachSocketServer } from "./realtime/socket.js";
+import type { StorageDriver } from "./storage/driver.js";
 import { LocalStorageDriver } from "./storage/local.js";
+import { S3StorageDriver } from "./storage/s3.js";
 
 async function main() {
   const logger = pino({
@@ -20,7 +22,11 @@ async function main() {
   await ensureSchema(db.db);
   await seedRooms(db.rooms);
 
-  const storage = new LocalStorageDriver(config.uploadDir);
+  const storage: StorageDriver =
+    config.storageDriver === "s3" && config.s3
+      ? new S3StorageDriver(config.s3)
+      : new LocalStorageDriver(config.uploadDir);
+  await storage.ensureBucket?.();
   const faults = new FaultController(config.devFaults);
 
   const app = createApp({ db, storage, faults, logger });

@@ -27,7 +27,7 @@
 | Câu hỏi thiết kế | Quyết định | Lý do |
 |---|---|---|
 | Kênh upload | **HTTP multipart (`POST /api/images`) → `imageId`** | Không nhồi base64/binary vào message; retry tin nhắn không phải gửi lại bytes ảnh. |
-| Lưu trữ bytes | **`StorageDriver` (`LocalStorageDriver` tại `server/uploads/`)** | DB chỉ lưu `storageKey`, URL sinh khi trả DTO nên dễ chuyển sang Cloudflare R2 sau này mà không sửa bản ghi cũ. |
+| Lưu trữ bytes | **`StorageDriver` (`S3StorageDriver` với SeaweedFS/R2/S3, fallback `LocalStorageDriver`)** | DB chỉ lưu `storageKey`, URL sinh khi trả DTO nên chuyển đổi giữa SeaweedFS local, Cloudflare R2 và local disk không phải sửa bản ghi cũ. |
 | Xác thực & chuẩn hóa ảnh | **`file-type` (magic bytes) + `sharp`** | Chỉ nhận JPEG/PNG/WebP/GIF thực sự; giới hạn ≤ 5 MB, ≤ 8000×8000 px; re-encode để loại bỏ EXIF/GPS và chặn file giả mạo/polyglot. |
 | Ảnh chưa gắn message | **Job dọn dẹp mỗi giờ (`IMAGE_TTL_HOURS=24`)** | Xóa nguyên tử bản ghi `unattached` quá hạn bằng `findOneAndDelete` rồi xóa file trên storage. |
 
