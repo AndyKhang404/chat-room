@@ -36,6 +36,10 @@ export interface Message {
   imageUrl?: string;
   /** giờ server */
   createdAt: number;
+  /** giờ server khi bị sửa gần nhất (chỉ sửa text) */
+  editedAt?: number;
+  /** giờ server khi bị thu hồi — UI hiển thị tombstone, ẩn content + attachment */
+  recalledAt?: number;
 }
 
 export interface LocalMessage extends Message {

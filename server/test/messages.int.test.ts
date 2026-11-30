@@ -11,7 +11,14 @@ import { seedRooms } from "../src/db/seed.js";
 import { FaultController } from "../src/dev/faults.js";
 import { uploadImage } from "../src/images/service.js";
 import { cleanupExpiredImages } from "../src/jobs/cleanupImages.js";
-import { getHistoryAfter, getHistoryPage, sendMessage } from "../src/messages/service.js";
+import {
+  editMessage,
+  getHistoryAfter,
+  getHistoryPage,
+  recallMessage,
+  sendMessage,
+} from "../src/messages/service.js";
+import { setRoomTheme } from "../src/rooms/service.js";
 import { LocalStorageDriver } from "../src/storage/local.js";
 
 const sampleContent = (text: string) => ({
@@ -185,4 +192,75 @@ describe("messages & images integration", { timeout: 60000 }, () => {
     expect(await db.images.findOne({ _id: uploaded.id })).toBeNull();
     await expect(fs.access(storage.resolvePath(imgDoc!.storageKey))).rejects.toThrow();
   });
+
+  it("edits messages with emoji/sanitization, recalls with image cleanup, and persists room theme", async () => {
+    const png = await sharp({
+      create: { width: 12, height: 12, channels: 3, background: { r: 20, g: 40, b: 60 } },
+    })
+      .png()
+      .toBuffer();
+
+    const uploaded = await uploadImage({ buffer: png, originalname: "att.png" }, db, storage);
+    const imgDoc = await db.images.findOne({ _id: uploaded.id });
+    expect(imgDoc).not.toBeNull();
+
+    const sent = await sendMessage(
+      {
+        roomId: "chung",
+        clientMessageId: "c-edit-recall",
+        displayName: "An",
+        content: sampleContent("Hello 👋"),
+        attachment: { id: uploaded.id },
+      },
+      db,
+      storage
+    );
+    expect(sent.message.attachment?.id).toBe(uploaded.id);
+
+    const edited = await editMessage(
+      {
+        messageId: sent.message.id,
+        displayName: "An",
+        content: sampleContent("Updated 🎉"),
+      },
+      db,
+      storage
+    );
+    expect(edited.editedAt).toBeTypeOf("number");
+    expect(edited.attachment?.id).toBe(uploaded.id);
+    expect(edited.content.doc.content?.[0]?.content?.[0]?.text).toBe("Updated 🎉");
+
+    await expect(
+      editMessage(
+        {
+          messageId: sent.message.id,
+          displayName: "Binh",
+          content: sampleContent("Nope"),
+        },
+        db,
+        storage
+      )
+    ).rejects.toMatchObject({ code: "VALIDATION" });
+
+    const recalled = await recallMessage(
+      { messageId: sent.message.id, displayName: "An" },
+      db,
+      storage
+    );
+    expect(recalled.recalledAt).toBeTypeOf("number");
+    expect(recalled.attachment).toBeUndefined();
+    expect(recalled.content.doc.content).toEqual([]);
+    expect(await db.images.findOne({ _id: uploaded.id })).toBeNull();
+    await expect(fs.access(storage.resolvePath(imgDoc!.storageKey))).rejects.toThrow();
+
+    const history = await getHistoryPage("chung", undefined, 10, db, storage);
+    expect(history[0]?.recalledAt).toBeTypeOf("number");
+    expect(history[0]?.attachment).toBeUndefined();
+
+    const themeResult = await setRoomTheme({ roomId: "chung", themeId: "mint" }, db);
+    expect(themeResult).toEqual({ roomId: "chung", themeId: "mint" });
+    const roomDoc = await db.rooms.findOne({ _id: "chung" });
+    expect(roomDoc?.themeId).toBe("mint");
+  });
 });
+

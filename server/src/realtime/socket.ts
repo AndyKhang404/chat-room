@@ -5,7 +5,8 @@ import { z } from "zod";
 import type { DbContext } from "../db/mongo.js";
 import type { FaultController } from "../dev/faults.js";
 import { AppError, toErrorPayload } from "../errors.js";
-import { sendMessage } from "../messages/service.js";
+import { editMessage, recallMessage, sendMessage } from "../messages/service.js";
+import { setRoomTheme } from "../rooms/service.js";
 import type { StorageDriver } from "../storage/driver.js";
 
 const joinSchema = z.object({
@@ -18,6 +19,19 @@ export interface AttachSocketDeps {
   storage: StorageDriver;
   faults?: FaultController;
   logger?: Logger;
+}
+
+function ackError(
+  err: unknown,
+  event: string,
+  ack: ((res: unknown) => void) | undefined,
+  logger?: Logger
+) {
+  const { status, body } = toErrorPayload(err);
+  if (status >= 500) {
+    logger?.error({ err, event }, "Socket handler failed");
+  }
+  ack?.({ ok: false, error: body.error });
 }
 
 /** Attaches Socket.IO server with room membership enforcement and transactional save-then-broadcast. */
@@ -33,6 +47,8 @@ export function attachSocketServer({
   });
 
   io.on("connection", (socket) => {
+    const hasJoinedRoom = (roomId: string) => socket.rooms.has(roomId);
+
     socket.on("room:join", async (raw, ack?: (res: unknown) => void) => {
       try {
         const parsed = joinSchema.safeParse(raw);
@@ -52,10 +68,9 @@ export function attachSocketServer({
           }
         }
         await socket.join(roomId);
-        ack?.({ ok: true });
+        ack?.({ ok: true, ...(room.themeId ? { themeId: room.themeId } : {}) });
       } catch (err) {
-        const { body } = toErrorPayload(err);
-        ack?.({ ok: false, error: body.error });
+        ackError(err, "room:join", ack, logger);
       }
     });
 
@@ -72,7 +87,7 @@ export function attachSocketServer({
           raw && typeof raw === "object"
             ? (raw as Record<string, unknown>).roomId
             : undefined;
-        if (typeof roomId !== "string" || !socket.rooms.has(roomId)) {
+        if (typeof roomId !== "string" || !hasJoinedRoom(roomId)) {
           throw new AppError("VALIDATION", "Kết nối chưa tham gia phòng này");
         }
 
@@ -94,14 +109,53 @@ export function attachSocketServer({
 
         ack?.({ ok: true, message });
       } catch (err) {
-        const { status, body } = toErrorPayload(err);
-        if (status >= 500) {
-          logger?.error({ err }, "Socket message:send failed");
-        }
-        ack?.({ ok: false, error: body.error });
+        ackError(err, "message:send", ack, logger);
+      }
+    });
+
+    socket.on("message:edit", async (raw, ack?: (res: unknown) => void) => {
+      try {
+        const message = await editMessage(
+          raw,
+          db,
+          storage,
+          faults,
+          hasJoinedRoom
+        );
+        socket.to(message.roomId).emit("message:updated", message);
+        ack?.({ ok: true, message });
+      } catch (err) {
+        ackError(err, "message:edit", ack, logger);
+      }
+    });
+
+    socket.on("message:recall", async (raw, ack?: (res: unknown) => void) => {
+      try {
+        const message = await recallMessage(
+          raw,
+          db,
+          storage,
+          faults,
+          hasJoinedRoom
+        );
+        socket.to(message.roomId).emit("message:updated", message);
+        ack?.({ ok: true, message });
+      } catch (err) {
+        ackError(err, "message:recall", ack, logger);
+      }
+    });
+
+    socket.on("room:theme", async (raw, ack?: (res: unknown) => void) => {
+      try {
+        const result = await setRoomTheme(raw, db, hasJoinedRoom);
+        socket.to(result.roomId).emit("room:theme", result);
+        ack?.({ ok: true, ...result });
+      } catch (err) {
+        ackError(err, "room:theme", ack, logger);
       }
     });
   });
 
   return io;
 }
+

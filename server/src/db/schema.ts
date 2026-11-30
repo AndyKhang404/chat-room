@@ -32,6 +32,7 @@ export async function ensureSchema(db: Db): Promise<void> {
       name: { bsonType: "string" },
       description: { bsonType: "string" },
       icon: { enum: ["hash", "code"] },
+      themeId: { bsonType: "string" },
       lastSeq: { bsonType: ["int", "long", "double"] },
       createdAt: { bsonType: "date" },
     },
@@ -65,6 +66,8 @@ export async function ensureSchema(db: Db): Promise<void> {
       },
       imageId: { bsonType: "string" },
       createdAt: { bsonType: "date" },
+      editedAt: { bsonType: "date" },
+      recalledAt: { bsonType: "date" },
     },
   });
 

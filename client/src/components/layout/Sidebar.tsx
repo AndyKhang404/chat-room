@@ -34,14 +34,14 @@ export function Sidebar({
               aria-current={active ? "true" : undefined}
               className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
                 active
-                  ? "bg-primary-light text-primary"
+                  ? "bg-accent-light text-accent"
                   : "text-ink hover:bg-surface-hover"
               }`}
             >
               <span
                 className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
                   active
-                    ? "bg-primary text-white"
+                    ? "bg-accent text-white"
                     : "bg-surface-hover text-muted"
                 }`}
               >

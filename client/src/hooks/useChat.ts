@@ -14,12 +14,26 @@ function toLocal(message: Message): LocalMessage {
 }
 
 function mergeDedupe(prev: LocalMessage[], incoming: LocalMessage[]): LocalMessage[] {
-  const seenIds = new Set(prev.map((m) => m.id));
-  const seenClientIds = new Set(prev.map((m) => m.clientMessageId));
+  const incomingById = new Map(incoming.map((m) => [m.id, m]));
+  const updatedPrev = prev.map((m) => {
+    const next = incomingById.get(m.id);
+    if (!next) return m;
+    // Cập nhật nếu bản từ server có edit/recall mới hơn
+    if (
+      (next.recalledAt && next.recalledAt !== m.recalledAt) ||
+      (next.editedAt && next.editedAt !== m.editedAt)
+    ) {
+      return next;
+    }
+    return m;
+  });
+
+  const seenIds = new Set(updatedPrev.map((m) => m.id));
+  const seenClientIds = new Set(updatedPrev.map((m) => m.clientMessageId));
   const fresh = incoming.filter(
     (m) => !seenIds.has(m.id) && !seenClientIds.has(m.clientMessageId)
   );
-  return [...prev, ...fresh].sort(bySeq);
+  return [...updatedPrev, ...fresh].sort(bySeq);
 }
 
 export interface UseChatResult {
@@ -27,6 +41,8 @@ export interface UseChatResult {
   loading: boolean;
   send: (content: RichContent, attachment?: AttachmentRef) => Promise<void>;
   retry: (clientMessageId: string) => Promise<void>;
+  edit: (messageId: string, content: RichContent) => Promise<void>;
+  recall: (messageId: string) => Promise<void>;
 }
 
 export function useChat(displayName: string, roomId: string): UseChatResult {
@@ -82,7 +98,20 @@ export function useChat(displayName: string, roomId: string): UseChatResult {
     return unsubscribe;
   }, [roomId]);
 
-  // Sau khi kết nối lại: tải phần bỏ lỡ theo seq cuối đã nhận
+  // Message bị sửa/thu hồi (từ tab khác hoặc ack của chính mình)
+  useEffect(() => {
+    const unsubscribe = socketClient.onMessageUpdate((message) => {
+      if (message.roomId !== roomId) return;
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === message.id ? { ...toLocal(message), status: "sent" } : m
+        )
+      );
+    });
+    return unsubscribe;
+  }, [roomId]);
+
+  // Sau khi kết nối lại: tải phần bỏ lỡ theo seq cuối đã nhận (+ đồng bộ sửa/thu hồi gần nhất)
   useEffect(() => {
     if (connState !== "connected") return;
     const lastSeq = messagesRef.current.reduce(
@@ -97,6 +126,17 @@ export function useChat(displayName: string, roomId: string): UseChatResult {
         setMessages((prev) => mergeDedupe(prev, missed.map(toLocal)));
       })
       .catch(() => undefined);
+
+    if (lastSeq > 0) {
+      chatApi
+        .getHistory(roomId)
+        .then((latest) => {
+          if (cancelled || latest.length === 0) return;
+          setMessages((prev) => mergeDedupe(prev, latest.map(toLocal)));
+        })
+        .catch(() => undefined);
+    }
+
     return () => {
       cancelled = true;
     };
@@ -185,5 +225,29 @@ export function useChat(displayName: string, roomId: string): UseChatResult {
     }
   }, []);
 
-  return { messages, loading, send, retry };
+  const edit = useCallback(
+    async (messageId: string, content: RichContent) => {
+      const updated = await socketClient.editMessage(
+        messageId,
+        displayName,
+        content
+      );
+      setMessages((prev) =>
+        prev.map((m) => (m.id === updated.id ? toLocal(updated) : m))
+      );
+    },
+    [displayName]
+  );
+
+  const recall = useCallback(
+    async (messageId: string) => {
+      const updated = await socketClient.recallMessage(messageId, displayName);
+      setMessages((prev) =>
+        prev.map((m) => (m.id === updated.id ? toLocal(updated) : m))
+      );
+    },
+    [displayName]
+  );
+
+  return { messages, loading, send, retry, edit, recall };
 }

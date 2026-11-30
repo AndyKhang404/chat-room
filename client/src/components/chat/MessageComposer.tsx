@@ -2,12 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Placeholder } from "@tiptap/extensions";
-import { Paperclip, FileUp, SendHorizontal } from "lucide-react";
+import { Paperclip, FileUp, SendHorizontal, Smile } from "lucide-react";
 import { CONTENT_FORMAT, CONTENT_VERSION } from "../../types/content";
 import type { ProseMirrorDoc, RichContent } from "../../types/content";
 import type { AttachmentRef } from "../../types/message";
 import type { UseUploadResult } from "../../hooks/useUpload";
 import { AttachmentPreview } from "./AttachmentPreview";
+import { EmojiPicker } from "./EmojiPicker";
+import { ImageEditorModal } from "./ImageEditorModal";
 import { RichTextToolbar } from "./RichTextToolbar";
 
 interface MessageComposerProps {
@@ -25,6 +27,8 @@ export function MessageComposer({ roomName, upload, onSend }: MessageComposerPro
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragDepthRef = useRef(0);
   const [dragging, setDragging] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(false);
 
   // Refs ổn định cho editorProps (được tạo 1 lần, tránh closure cũ)
   const sendRef = useRef<() => void>(() => undefined);
@@ -130,8 +134,8 @@ export function MessageComposer({ roomName, upload, onSend }: MessageComposerPro
     <div className="shrink-0 px-5 pb-4 pt-1">
       <div
         {...handleDropZoneEvent}
-        className={`relative overflow-hidden rounded-2xl border bg-surface shadow-sm transition-all focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 ${
-          dragging ? "border-primary ring-2 ring-primary/30" : "border-border"
+        className={`relative overflow-hidden rounded-2xl border bg-surface shadow-sm transition-all focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20 ${
+          dragging ? "border-accent ring-2 ring-accent/30" : "border-border"
         }`}
       >
         {dragging && (
@@ -149,6 +153,11 @@ export function MessageComposer({ roomName, upload, onSend }: MessageComposerPro
               state={upload.state}
               onRemove={upload.remove}
               onRetry={upload.retry}
+              onEditImage={
+                upload.state.status === "ready" || upload.state.status === "error"
+                  ? () => setEditorOpen(true)
+                  : undefined
+              }
             />
           </div>
         )}
@@ -156,6 +165,30 @@ export function MessageComposer({ roomName, upload, onSend }: MessageComposerPro
         <EditorContent editor={editor} />
 
         <div className="flex items-center gap-2 px-2.5 pb-2 pt-1">
+          <div className="relative">
+            {emojiOpen && (
+              <EmojiPicker
+                onSelect={(emoji) => {
+                  editor.chain().focus().insertContent(emoji).run();
+                }}
+                onClose={() => setEmojiOpen(false)}
+              />
+            )}
+            <button
+              type="button"
+              onClick={() => setEmojiOpen((o) => !o)}
+              aria-label="Chèn emoji"
+              aria-expanded={emojiOpen}
+              title="Chèn emoji"
+              className={`rounded-lg p-2 transition-colors ${
+                emojiOpen
+                  ? "bg-primary-light text-primary"
+                  : "text-muted hover:bg-surface-hover hover:text-ink"
+              }`}
+            >
+              <Smile size={17} />
+            </button>
+          </div>
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
@@ -187,13 +220,31 @@ export function MessageComposer({ roomName, upload, onSend }: MessageComposerPro
             onClick={send}
             disabled={!canSend}
             aria-label="Gửi tin nhắn"
-            className="flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition-all hover:bg-primary-hover active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition-all hover:opacity-90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <SendHorizontal size={15} />
             Gửi
           </button>
         </div>
       </div>
+
+      {editorOpen &&
+        (() => {
+          const s = upload.state;
+          const source =
+            s.status === "ready" ? s.sourceFile : s.status === "error" ? s.file : null;
+          if (!source) return null;
+          return (
+            <ImageEditorModal
+              file={source}
+              onApply={(edited) => {
+                upload.selectFile(edited);
+                setEditorOpen(false);
+              }}
+              onClose={() => setEditorOpen(false)}
+            />
+          );
+        })()}
     </div>
   );
 }

@@ -3,4 +3,5 @@ export interface Room {
   name: string;
   description: string;
   icon: "hash" | "code";
+  themeId?: string;
 }

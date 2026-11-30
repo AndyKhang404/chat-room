@@ -46,6 +46,17 @@ Cơ chế stub mô phỏng đúng contract server: ack message mang `id`/`seq`/`
 | react-router-dom | ^7 | MIT | routing /join, /chat |
 | lucide-react | ^0.5xx | ISC | icons |
 | @fontsource-variable/inter | ^5 | OFL-1.1 | font Inter |
+| react-image-crop | ^13 | MIT | crop trong ImageEditorModal |
+
+## Tính năng bổ sung (giai đoạn 1.5)
+
+- **Emoji picker tự build** (`src/data/emoji.ts` + `chat/EmojiPicker.tsx`): ~200 emoji chia 6 nhóm, chèn qua `editor.insertContent` (đi qua schema Tiptap, không cần sanitize thêm). Không thêm dependency.
+- **Sửa / thu hồi tin nhắn (giống Messenger)**: hover message của mình → Sửa (Pencil, editor Tiptap inline, Enter lưu / Escape huỷ, nhãn "(đã chỉnh sửa)") / Thu hồi (Undo2, có confirm, tombstone "đã thu hồi một tin nhắn", ẩn cả file đính kèm). Contract mới: `socketClient.editMessage/recallMessage` + `onMessageUpdate`; stub kiểm tra quyền sở hữu bằng displayName, giữ nguyên id/seq, phát `message:updated` qua BroadcastChannel.
+- **Image Editor trước khi gửi** (`chat/ImageEditorModal.tsx`): nút bút trên preview ảnh → modal crop (react-image-crop, tỷ lệ tự do) + vẽ pen (6 màu, 3 nét) + thêm chữ (3 cỡ) + xoay 90° + hoàn tác (Ctrl+Z). "Xong" → export PNG → chạy lại flow upload bình thường (giữ contract "upload trước, gửi bằng id").
+- **Theme cuộc trò chuyện** (`data/chatThemes.ts` + `hooks/useRoomTheme.ts`): 8 preset màu accent, nút Palette ở ChatHeader; áp dụng cho cả phòng — đồng bộ đa tab qua BroadcastChannel `roomly-bus` + lưu `roomly:room-theme:<roomId>`. Accent đi vào: icon header, tên mình trong message, nút Gửi, focus ring composer, active room sidebar (CSS var `--room-accent`, utility `accent`/`accent-light`).
+- **Lightbox fullscreen kiểu Messenger** (`common/Lightbox.tsx`): header avatar + tên + giờ gửi, prev/next qua mọi ảnh trong phòng (nút + phím ←/→), zoom 50–300% (nút +/−, double-click), kéo ảnh khi zoom, nút tải về.
+- **Logo thật**: `public/logo-icon.png` (favicon + Topbar + JoinPage dark mode), `public/logo-horizontal.png` (hero JoinPage light mode — logo ngang chữ navy chìm trên nền tối nên dark mode dùng icon + text).
+- **DevPanel** chuyển từ góc trái dưới (đè avatar) vào dropdown icon FlaskConical trên Topbar, có badge số toggle đang bật.
 
 ## UI states đã implement
 
@@ -61,11 +72,12 @@ Cơ chế stub mô phỏng đúng contract server: ack message mang `id`/`seq`/`
 client/src/
   components/{layout,chat,common}/
   pages/{JoinPage,ChatPage}.tsx
-  hooks/{useChat,useConnectionState,useTheme,useToast,useUpload}
+  hooks/{useChat,useConnectionState,useRoomTheme,useTheme,useToast,useUpload}
   services/            # contracts + index.ts (điểm ghép duy nhất)
     local/             # stub giai đoạn 1
+  data/                # emoji, chatThemes
   types/               # content, message, room, session
-  utils/               # avatarColor, date
+  utils/               # avatarColor, date, format
   styles/globals.css   # design tokens + dark mode + animations
 ```
 
@@ -74,5 +86,10 @@ client/src/
 - Đã chuyển `src/services/index.ts` sang `httpChatApi`, `httpUploadApi` và `socketIoClient` mặc định (vẫn giữ `VITE_BACKEND=local` cho stub).
 - Đã sửa 2 race condition trong `src/hooks/useChat.ts` (merge lịch sử với tin nhắn socket đến trong lúc đang tải; dedupe theo cả `id` và `clientMessageId`).
 - Đã giới hạn đính kèm trên UI chỉ nhận ảnh JPEG/PNG/WebP/GIF ≤ 5 MB (khớp với server).
+- Đã kết nối các tính năng giai đoạn 1.5 với server thật: sửa/thu hồi tin nhắn (`message:edit`, `message:recall`, `message:updated`), theme phòng lưu MongoDB và phát realtime (`room:theme`, `room:join` ack), giữ DevPanel dạng dropdown trên Topbar hỗ trợ `/api/dev/faults`.
 - Chi tiết kiến trúc, API và kiểm thử xem tại `../README.md` và `../docs/`.
 
+## Ghi chú xác thực
+
+- Toàn bộ code trong `client/` do coding agent sinh ra.
+- Đã verify bằng máy: `npm run build` (tsc + vite) pass, `npm run lint` 0 errors, `vite preview` phục vụ đầy đủ routes và assets.

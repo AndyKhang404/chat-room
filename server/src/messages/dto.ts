@@ -20,7 +20,15 @@ export interface MessageDto {
   content: RichContent;
   attachment?: AttachmentDto;
   createdAt: number;
+  editedAt?: number;
+  recalledAt?: number;
 }
+
+const EMPTY_CONTENT: RichContent = {
+  format: "tiptap-json",
+  version: 1,
+  doc: { type: "doc", content: [] },
+};
 
 /** Converts a MongoDB MessageDoc and optional ImageDoc into the client Message DTO. */
 export function toMessageDto(
@@ -28,24 +36,28 @@ export function toMessageDto(
   image: ImageDoc | undefined,
   storage: StorageDriver
 ): MessageDto {
+  const recalledAt = doc.recalledAt ? doc.recalledAt.getTime() : undefined;
   return {
     id: doc._id.toHexString(),
     seq: doc.seq,
     roomId: doc.roomId,
     clientMessageId: doc.clientMessageId,
     displayName: doc.displayName,
-    content: doc.content,
-    attachment: image
-      ? {
-          id: image._id,
-          name: image.originalName,
-          size: image.size,
-          mimeType: image.mimeType,
-          width: image.width,
-          height: image.height,
-          url: storage.publicUrl(image.storageKey),
-        }
-      : undefined,
+    content: recalledAt ? EMPTY_CONTENT : doc.content,
+    attachment:
+      !recalledAt && image
+        ? {
+            id: image._id,
+            name: image.originalName,
+            size: image.size,
+            mimeType: image.mimeType,
+            width: image.width,
+            height: image.height,
+            url: storage.publicUrl(image.storageKey),
+          }
+        : undefined,
     createdAt: doc.createdAt.getTime(),
+    ...(doc.editedAt && !recalledAt ? { editedAt: doc.editedAt.getTime() } : {}),
+    ...(recalledAt ? { recalledAt } : {}),
   };
 }

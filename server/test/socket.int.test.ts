@@ -124,4 +124,112 @@ describe("socket.io room isolation & acks", { timeout: 60000 }, () => {
       s3.disconnect();
     }
   });
+
+  it("edits/recalls messages and updates room themes with room isolation & join sync", async () => {
+    const s1 = await connectClient(baseUrl);
+    const s2 = await connectClient(baseUrl);
+    const s3 = await connectClient(baseUrl);
+
+    try {
+      await s1.emitWithAck("room:join", { roomId: "chung" });
+      await s2.emitWithAck("room:join", { roomId: "chung" });
+      await s3.emitWithAck("room:join", { roomId: "web" });
+
+      const s2Updates: Array<{ id: string; editedAt?: number; recalledAt?: number }> = [];
+      const s3Updates: unknown[] = [];
+      const s2Themes: Array<{ roomId: string; themeId: string }> = [];
+      const s3Themes: unknown[] = [];
+      s2.on("message:updated", (m) => s2Updates.push(m));
+      s3.on("message:updated", (m) => s3Updates.push(m));
+      s2.on("room:theme", (t) => s2Themes.push(t));
+      s3.on("room:theme", (t) => s3Themes.push(t));
+
+      const sent = await s1.emitWithAck("message:send", {
+        roomId: "chung",
+        clientMessageId: "edit-recall-1",
+        displayName: "An",
+        content: content("Original"),
+      });
+      expect(sent.ok).toBe(true);
+
+      // Non-owner edit rejected
+      const nonOwnerEdit = await s2.emitWithAck("message:edit", {
+        messageId: sent.message.id,
+        displayName: "Binh",
+        content: content("Tampered"),
+      });
+      expect(nonOwnerEdit.ok).toBe(false);
+
+      // Cross-room edit rejected even with matching displayName
+      const crossRoomEdit = await s3.emitWithAck("message:edit", {
+        messageId: sent.message.id,
+        displayName: "An",
+        content: content("Cross room"),
+      });
+      expect(crossRoomEdit.ok).toBe(false);
+
+      // Owner edit succeeds & broadcasts to same room only
+      const edited = await s1.emitWithAck("message:edit", {
+        messageId: sent.message.id,
+        displayName: "An",
+        content: content("Edited text"),
+      });
+      expect(edited.ok).toBe(true);
+      expect(edited.message.editedAt).toBeTypeOf("number");
+      expect(edited.message.content.doc.content[0].content[0].text).toBe("Edited text");
+
+      await new Promise((r) => setTimeout(r, 80));
+      expect(s2Updates).toHaveLength(1);
+      expect(s2Updates[0]?.editedAt).toBeTypeOf("number");
+      expect(s3Updates).toHaveLength(0);
+
+      // Owner recall succeeds & broadcasts tombstone
+      const recalled = await s1.emitWithAck("message:recall", {
+        messageId: sent.message.id,
+        displayName: "An",
+      });
+      expect(recalled.ok).toBe(true);
+      expect(recalled.message.recalledAt).toBeTypeOf("number");
+      expect(recalled.message.content.doc.content).toEqual([]);
+
+      await new Promise((r) => setTimeout(r, 80));
+      expect(s2Updates).toHaveLength(2);
+      expect(s2Updates[1]?.recalledAt).toBeTypeOf("number");
+      expect(s3Updates).toHaveLength(0);
+
+      // Editing a recalled message is rejected
+      const editAfterRecall = await s1.emitWithAck("message:edit", {
+        messageId: sent.message.id,
+        displayName: "An",
+        content: content("Too late"),
+      });
+      expect(editAfterRecall.ok).toBe(false);
+
+      // Room theme change persists, broadcasts to same room only, and syncs on room:join
+      const invalidTheme = await s1.emitWithAck("room:theme", {
+        roomId: "chung",
+        themeId: "nonexistent",
+      });
+      expect(invalidTheme.ok).toBe(false);
+
+      const themeAck = await s1.emitWithAck("room:theme", {
+        roomId: "chung",
+        themeId: "ocean",
+      });
+      expect(themeAck).toMatchObject({ ok: true, roomId: "chung", themeId: "ocean" });
+
+      await new Promise((r) => setTimeout(r, 80));
+      expect(s2Themes).toEqual([{ roomId: "chung", themeId: "ocean" }]);
+      expect(s3Themes).toHaveLength(0);
+
+      // Switching s3 to "chung" receives persisted themeId in room:join ack
+      const joinAck = await s3.emitWithAck("room:join", { roomId: "chung" });
+      expect(joinAck).toMatchObject({ ok: true, themeId: "ocean" });
+    } finally {
+      s1.disconnect();
+      s2.disconnect();
+      s3.disconnect();
+    }
+  });
 });
+

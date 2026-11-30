@@ -24,6 +24,7 @@ export interface RoomDoc {
   name: string;
   description: string;
   icon: "hash" | "code";
+  themeId?: string;
   lastSeq: number;
   createdAt: Date;
 }
@@ -37,6 +38,8 @@ export interface MessageDoc {
   content: RichContent;
   imageId?: string;
   createdAt: Date;
+  editedAt?: Date;
+  recalledAt?: Date;
 }
 
 export interface ImageDoc {

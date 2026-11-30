@@ -24,6 +24,7 @@ export function createRoomsRouter(
       name: r.name,
       description: r.description,
       icon: r.icon,
+      ...(r.themeId ? { themeId: r.themeId } : {}),
     }));
     res.json(rooms);
   });

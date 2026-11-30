@@ -27,7 +27,14 @@ export function loadMessages(): Message[] {
 export const localChatApi: ChatApi = {
   async getRooms() {
     await delay(150);
-    return ROOMS;
+    return ROOMS.map((r) => {
+      try {
+        const themeId = localStorage.getItem(`roomly:room-theme:${r.id}`);
+        return themeId ? { ...r, themeId } : r;
+      } catch {
+        return r;
+      }
+    });
   },
 
   async getHistory(roomId, before) {

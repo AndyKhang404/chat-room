@@ -20,6 +20,17 @@ const sendInputSchema = z.object({
     .optional(),
 });
 
+const editInputSchema = z.object({
+  messageId: z.string().trim().min(1).max(64),
+  displayName: z.string().trim().min(1, "Tên hiển thị không được trống").max(40),
+  content: z.unknown(),
+});
+
+const recallInputSchema = z.object({
+  messageId: z.string().trim().min(1).max(64),
+  displayName: z.string().trim().min(1, "Tên hiển thị không được trống").max(40),
+});
+
 export interface SendMessageResult {
   message: MessageDto;
   isDuplicate: boolean;
@@ -31,7 +42,12 @@ async function hydrateMessages(
   storage: StorageDriver
 ): Promise<MessageDto[]> {
   const imageIds = [
-    ...new Set(docs.map((d) => d.imageId).filter((id): id is string => Boolean(id))),
+    ...new Set(
+      docs
+        .filter((d) => !d.recalledAt)
+        .map((d) => d.imageId)
+        .filter((id): id is string => Boolean(id))
+    ),
   ];
   const imageMap = new Map<string, ImageDoc>();
   if (imageIds.length > 0) {
@@ -41,7 +57,11 @@ async function hydrateMessages(
     }
   }
   return docs.map((d) =>
-    toMessageDto(d, d.imageId ? imageMap.get(d.imageId) : undefined, storage)
+    toMessageDto(
+      d,
+      !d.recalledAt && d.imageId ? imageMap.get(d.imageId) : undefined,
+      storage
+    )
   );
 }
 
@@ -212,3 +232,127 @@ export async function getHistoryAfter(
     hasMore,
   };
 }
+
+/**
+ * Edits the rich-text content of an existing non-recalled message owned by displayName.
+ */
+export async function editMessage(
+  rawInput: unknown,
+  db: DbContext,
+  storage: StorageDriver,
+  faults?: FaultController,
+  checkRoomAccess?: (roomId: string) => boolean
+): Promise<MessageDto> {
+  const parsed = editInputSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    throw new AppError("VALIDATION", "Dữ liệu chỉnh sửa không hợp lệ");
+  }
+
+  const { messageId, displayName } = parsed.data;
+  if (!ObjectId.isValid(messageId)) {
+    throw new AppError("NOT_FOUND", "Tin nhắn không tồn tại");
+  }
+  const _id = new ObjectId(messageId);
+
+  const existing = await db.messages.findOne({ _id });
+  if (!existing) {
+    throw new AppError("NOT_FOUND", "Tin nhắn không tồn tại");
+  }
+  if (checkRoomAccess && !checkRoomAccess(existing.roomId)) {
+    throw new AppError("VALIDATION", "Kết nối chưa tham gia phòng này");
+  }
+  if (existing.displayName !== displayName) {
+    throw new AppError("VALIDATION", "Chỉ được sửa tin nhắn của chính mình");
+  }
+  if (existing.recalledAt) {
+    throw new AppError("VALIDATION", "Tin nhắn đã được thu hồi");
+  }
+
+  const { content } = sanitizeContent(parsed.data.content, false);
+  faults?.maybeFailWrite();
+
+  const updated = await db.messages.findOneAndUpdate(
+    { _id, displayName, recalledAt: { $exists: false } },
+    { $set: { content, editedAt: new Date() } },
+    { returnDocument: "after" }
+  );
+  if (!updated) {
+    throw new AppError("VALIDATION", "Tin nhắn đã được thu hồi");
+  }
+
+  const img = updated.imageId
+    ? (await db.images.findOne({ _id: updated.imageId })) ?? undefined
+    : undefined;
+  return toMessageDto(updated, img, storage);
+}
+
+/**
+ * Recalls a message owned by displayName, redacting its content and removing any attached image.
+ */
+export async function recallMessage(
+  rawInput: unknown,
+  db: DbContext,
+  storage: StorageDriver,
+  faults?: FaultController,
+  checkRoomAccess?: (roomId: string) => boolean
+): Promise<MessageDto> {
+  const parsed = recallInputSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    throw new AppError("VALIDATION", "Dữ liệu thu hồi không hợp lệ");
+  }
+
+  const { messageId, displayName } = parsed.data;
+  if (!ObjectId.isValid(messageId)) {
+    throw new AppError("NOT_FOUND", "Tin nhắn không tồn tại");
+  }
+  const _id = new ObjectId(messageId);
+
+  const existing = await db.messages.findOne({ _id });
+  if (!existing) {
+    throw new AppError("NOT_FOUND", "Tin nhắn không tồn tại");
+  }
+  if (checkRoomAccess && !checkRoomAccess(existing.roomId)) {
+    throw new AppError("VALIDATION", "Kết nối chưa tham gia phòng này");
+  }
+  if (existing.displayName !== displayName) {
+    throw new AppError("VALIDATION", "Chỉ được thu hồi tin nhắn của chính mình");
+  }
+  if (existing.recalledAt) {
+    return toMessageDto(existing, undefined, storage);
+  }
+
+  faults?.maybeFailWrite();
+
+  const now = new Date();
+  const updated = await db.messages.findOneAndUpdate(
+    { _id, displayName, recalledAt: { $exists: false } },
+    {
+      $set: {
+        recalledAt: now,
+        content: {
+          format: "tiptap-json",
+          version: 1,
+          doc: { type: "doc", content: [] },
+        },
+      },
+      $unset: { imageId: "" },
+    },
+    { returnDocument: "after" }
+  );
+
+  if (existing.imageId) {
+    const removedImg = await db.images.findOneAndDelete({
+      _id: existing.imageId,
+    });
+    if (removedImg) {
+      await storage.delete(removedImg.storageKey).catch(() => undefined);
+    }
+  }
+
+  return toMessageDto(
+    updated ?? { ...existing, recalledAt: now },
+    undefined,
+    storage
+  );
+}
+

@@ -9,6 +9,7 @@
 | `name` | `string` | Tên hiển thị |
 | `description` | `string` | Mô tả phòng |
 | `icon` | `"hash" \| "code"` | Biểu tượng |
+| `themeId` | `string?` | Chủ đề màu của phòng (`indigo`, `violet`, `pink`, `ocean`, `sunset`, `lavender`, `mint`, `dark`) |
 | `lastSeq` | `number` | Bộ đếm thứ tự tin nhắn tăng đơn điệu theo phòng |
 | `createdAt` | `Date` | Thời điểm tạo |
 
@@ -23,6 +24,8 @@
 | `content` | `RichContent` | `{ format: "tiptap-json", version: 1, doc: ProseMirrorDoc }` đã sanitize |
 | `imageId` | `string?` | Tham chiếu `images._id` (nếu có) |
 | `createdAt` | `Date` | Giờ server |
+| `editedAt` | `Date?` | Giờ server khi bị sửa gần nhất |
+| `recalledAt` | `Date?` | Giờ server khi bị thu hồi (DTO ẩn nội dung & ảnh đính kèm) |
 
 Indexes: `{ clientMessageId: 1 }` (unique), `{ roomId: 1, seq: 1 }` (unique).
 
@@ -68,7 +71,12 @@ Mọi lỗi trả cùng định dạng:
 
 | Hướng | Event | Payload | Ack |
 |---|---|---|---|
-| Client → Server | `room:join` | `{ roomId: string }` | `{ ok: true } \| { ok: false, error }` |
+| Client → Server | `room:join` | `{ roomId: string }` | `{ ok: true, themeId? } \| { ok: false, error }` |
 | Client → Server | `room:leave` | `{ roomId: string }` | – |
 | Client → Server | `message:send` | `{ roomId, clientMessageId, displayName, content, attachment?: { id } }` | `{ ok: true, message } \| { ok: false, error }` |
+| Client → Server | `message:edit` | `{ messageId, displayName, content }` | `{ ok: true, message } \| { ok: false, error }` |
+| Client → Server | `message:recall` | `{ messageId, displayName }` | `{ ok: true, message } \| { ok: false, error }` |
+| Client → Server | `room:theme` | `{ roomId, themeId }` | `{ ok: true, roomId, themeId } \| { ok: false, error }` |
 | Server → Client | `message:new` | `Message` (cùng DTO với HTTP history) | – |
+| Server → Client | `message:updated` | `Message` (bản mới nhất sau sửa/thu hồi) | – |
+| Server → Client | `room:theme` | `{ roomId, themeId }` | – |

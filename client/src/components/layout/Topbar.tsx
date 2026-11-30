@@ -1,6 +1,7 @@
-import { Menu, MessageSquareText, Moon, Sun } from "lucide-react";
+import { Menu, Moon, Sun } from "lucide-react";
 import { useTheme } from "../../hooks/useTheme";
 import { ConnectionStatus } from "../common/ConnectionStatus";
+import { DevPanel } from "../common/DevPanel";
 import type { ConnectionState } from "../../services/socketClient";
 
 interface TopbarProps {
@@ -22,9 +23,11 @@ export function Topbar({ connState, onMenuClick }: TopbarProps) {
       </button>
 
       <div className="flex items-center gap-2.5">
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-white">
-          <MessageSquareText size={19} />
-        </div>
+        <img
+          src="/logo-icon.png"
+          alt="Roomly logo"
+          className="h-9 w-9 rounded-xl object-cover shadow-sm"
+        />
         <div className="leading-tight">
           <p className="text-[15px] font-bold tracking-tight text-ink">
             Roomly
@@ -37,6 +40,7 @@ export function Topbar({ connState, onMenuClick }: TopbarProps) {
 
       <div className="ml-auto flex items-center gap-2">
         <ConnectionStatus state={connState} />
+        {import.meta.env.DEV && <DevPanel />}
         <button
           onClick={toggleTheme}
           aria-label={theme === "dark" ? "Chuyển sang sáng" : "Chuyển sang tối"}
