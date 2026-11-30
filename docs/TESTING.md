@@ -24,7 +24,7 @@ cd client && npm run build && npm run lint
    - Tab 2 gửi 3 tin nhắn mới.
    - Bật lại mạng ở Tab 1 → Tab 1 gọi `GET /api/rooms/chung/messages?after=<lastSeq>` và hiển thị đủ 3 tin nhắn, đúng thứ tự `seq`, không lặp.
 
-4. **Sự cố ghi DB, Mất Ack & Lỗi Upload (dùng nút Flask góc dưới trái — `DEV_FAULTS=1`)**:
+4. **Sự cố ghi DB, Mất Ack & Lỗi Upload (dùng nút Flask trên Topbar — `DEV_FAULTS=1`)**:
    - Bật **Lỗi ghi DB (1 lần)** → gửi tin → tin hiện trạng thái *Lỗi* (`failed`), DB không có bản ghi mới, Tab 2 không nhận gì. Bấm **Gửi lại** → lưu thành công, Tab 2 nhận đúng 1 tin.
    - Bật **Mất ack sau khi lưu (1 lần)** → gửi tin → sau 8s hiện *Lỗi* (dù DB đã lưu). Bấm **Gửi lại** (giữ nguyên `clientMessageId`) → chuyển *Đã gửi*, DB chỉ có **1** document duy nhất, Tab 2 không bị lặp.
    - Bật **Lỗi upload ảnh (1 lần)** + gõ sẵn nội dung text → chọn ảnh → upload báo lỗi, **nội dung text đang soạn vẫn còn nguyên**. Tắt lỗi và bấm thử lại upload → thành công.

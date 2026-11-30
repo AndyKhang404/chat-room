@@ -31,14 +31,24 @@
 | Xác thực & chuẩn hóa ảnh | **`file-type` (magic bytes) + `sharp`** | Chỉ nhận JPEG/PNG/WebP/GIF thực sự; giới hạn ≤ 5 MB, ≤ 8000×8000 px; re-encode để loại bỏ EXIF/GPS và chặn file giả mạo/polyglot. |
 | Ảnh chưa gắn message | **Job dọn dẹp mỗi giờ (`IMAGE_TTL_HOURS=24`)** | Xóa nguyên tử bản ghi `unattached` quá hạn bằng `findOneAndDelete` rồi xóa file trên storage. |
 
-## 4. Phần được sinh bằng Coding Agent & Tự rà soát
+## 4. Tính năng mở rộng ngoài phạm vi cốt lõi
+
+Ngoài các yêu cầu bắt buộc của đề bài, ứng dụng bổ sung một số tính năng trải nghiệm người dùng (tất cả vẫn tuân thủ ranh giới tin cậy và lưu trữ trên server):
+
+- **Sửa & thu hồi tin nhắn (`message:edit`, `message:recall`, `message:updated`)**: Cập nhật nội dung đã sanitize hoặc thu hồi (ẩn nội dung, xóa ảnh đính kèm khỏi DB và storage), phát realtime trong đúng phòng.
+- **Chủ đề màu phòng (`room:theme`)**: Lưu `themeId` vào `rooms` trên MongoDB và đồng bộ realtime khi đổi hoặc khi `room:join` ack.
+- **Trình chỉnh sửa ảnh trước khi upload (`ImageEditorModal`)**, **Emoji picker tự build**, và **Lightbox xem ảnh**: Xử lý hoàn toàn trên client trước khi đi qua pipeline upload/sanitize chuẩn.
+
+## 5. Phần được sinh bằng Coding Agent & Tự rà soát
 
 - **Giai đoạn 1 (`client/`)** và **Giai đoạn 2 (`server/`, tích hợp HTTP/Socket.IO trên `client/`, tài liệu & test)**: được triển khai với hỗ trợ của coding agent, dựa trên đặc tả kiến trúc và hợp đồng API đã chốt.
 - Toàn bộ test tự động (`vitest` unit + integration với `mongodb-memory-server`), typecheck và build/lint đã được chạy và xác nhận sau khi hoàn tất.
 
-## 5. Giới hạn còn tồn tại
+## 6. Giới hạn còn tồn tại
 
-1. **Không có xác thực danh tính**: `displayName` là nhãn tự nhập; hai tab có thể dùng cùng tên. Ngoài ra, vì không có user ID, `imageId` chỉ được bảo vệ bằng tính khó đoán (128-bit random); nếu biết `imageId` của người khác trước khi gắn, người dùng khác có thể gắn vào tin nhắn của mình.
+1. **Không có xác thực danh tính**: `displayName` là nhãn tự nhập; hai tab có thể dùng cùng tên. Hệ quả:
+   - `imageId` chỉ được bảo vệ bằng tính khó đoán (128-bit random); nếu biết `imageId` của người khác trước khi gắn, người dùng khác có thể gắn vào tin nhắn của mình.
+   - Quyền sửa/thu hồi tin nhắn (`message:edit`, `message:recall`) chỉ đối chiếu `displayName`, nên người dùng khác đặt trùng `displayName` có thể sửa hoặc thu hồi tin nhắn của người trước đó.
 2. **Đơn instance**: Room membership nằm trong bộ nhớ của một tiến trình Socket.IO; muốn chạy nhiều server instance cần thêm Redis Adapter.
 3. **Allowlist lịch sử**: Nội dung đã bị cắt theo allowlist tại thời điểm gửi; nếu mở rộng allowlist sau này, tin nhắn cũ không tự khôi phục phần đã cắt.
-4. **Phân trang cuộn ngược trên UI**: API `GET ?before=<seq>` đã sẵn sàng, nhưng UI hiện mới tải 50 tin gần nhất khi vào phòng (chưa gắn infinite scroll tải trang cũ hơn).
+4. **Phân trang cuộn ngược & tải lịch sử khi đổi phòng**: API `GET ?before=<seq>` đã sẵn sàng nhưng UI chưa gắn infinite scroll tải trang cũ hơn. Ngoài ra, khi đổi phòng trong lúc socket đang kết nối, hook `useChat` có thể gọi thêm `GET ?after=0` song song với `GET ?limit=50` (tải toàn bộ lịch sử phòng).

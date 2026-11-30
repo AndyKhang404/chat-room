@@ -50,3 +50,4 @@ cd client && npm run build && npm run lint
 - [docs/API.md](docs/API.md) — Đặc tả HTTP API, sự kiện Socket.IO và lược đồ MongoDB
 - [docs/DECISIONS.md](docs/DECISIONS.md) — Các quyết định thiết kế, lý do chọn và giới hạn còn lại
 - [docs/TESTING.md](docs/TESTING.md) — Kịch bản kiểm thử thủ công & checklist bằng chứng
+- [docs/EVIDENCE.md](docs/EVIDENCE.md) — Bằng chứng kiểm chứng đa tab, đối chiếu DB/Storage & báo cáo lỗi

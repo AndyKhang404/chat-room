@@ -44,9 +44,9 @@ Cơ chế stub mô phỏng đúng contract server: ack message mang `id`/`seq`/`
 | @tiptap/react, @tiptap/starter-kit | 3.35.1 | MIT | rich text editor |
 | @tiptap/extensions | 3.35.1 | MIT | Placeholder |
 | react-router-dom | ^7 | MIT | routing /join, /chat |
-| lucide-react | ^0.5xx | ISC | icons |
-| @fontsource-variable/inter | ^5 | OFL-1.1 | font Inter |
-| react-image-crop | ^13 | MIT | crop trong ImageEditorModal |
+| lucide-react | ^1.84.0 | ISC | icons |
+| @fontsource-variable/inter | ^5.3.0 | OFL-1.1 | font Inter |
+| react-image-crop | ^11.1.2 | MIT | crop trong ImageEditorModal |
 
 ## Tính năng bổ sung (giai đoạn 1.5)
 

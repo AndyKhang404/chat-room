@@ -60,6 +60,7 @@ Mọi lỗi trả cùng định dạng:
 | `GET /api/rooms/:roomId/messages` | Tải lịch sử / đồng bộ bỏ lỡ | `before=<seq>&limit=50` hoặc `after=<seq>&limit=200` | `{ messages: Message[] }` hoặc `{ messages, hasMore }` |
 | `POST /api/images` | Upload ảnh (multipart field `file`, ≤ 5 MB) | `multipart/form-data` | `201 { id, name, size, mimeType, width, height, url }` |
 | `GET /files/<storageKey>` | Tải/xem bytes ảnh | – | Binary + `Content-Type` từ DB + `X-Content-Type-Options: nosniff` |
+| `GET /api/dev/faults` | *(Chỉ khi `DEV_FAULTS=1`)* Xem trạng thái tiêm lỗi | – | `{ failWrites, dropAcks, failUploads }` |
 | `POST /api/dev/faults` | *(Chỉ khi `DEV_FAULTS=1`)* Tiêm lỗi | `{ failWrites?, dropAcks?, failUploads? }` | `{ failWrites, dropAcks, failUploads }` |
 
 ---
