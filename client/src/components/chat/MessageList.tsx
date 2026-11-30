@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown } from "lucide-react";
 import type { LocalMessage } from "../../types/message";
+import type { RichContent } from "../../types/content";
+import { resolveAttachment } from "../../services";
 import { EmptyState } from "../common/EmptyState";
 import { LoadingSkeleton } from "../common/LoadingSkeleton";
+import { Lightbox, type LightboxImage } from "../common/Lightbox";
 import { DateSeparator } from "./DateSeparator";
 import { MessageItem } from "./MessageItem";
 import { isSameDay } from "../../utils/date";
@@ -15,6 +18,9 @@ interface MessageListProps {
   currentDisplayName: string;
   roomName: string;
   onRetry: (clientMessageId: string) => void;
+  onEdit: (messageId: string, content: RichContent) => Promise<void>;
+  onRecall: (messageId: string) => Promise<void>;
+  onError: (text: string) => void;
 }
 
 export function MessageList({
@@ -23,11 +29,40 @@ export function MessageList({
   currentDisplayName,
   roomName,
   onRetry,
+  onEdit,
+  onRecall,
+  onError,
 }: MessageListProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
   const lastIdRef = useRef<string | null>(null);
   const [newMessageCount, setNewMessageCount] = useState(0);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+
+  // Tất cả ảnh của room (chưa thu hồi) để lightbox prev/next
+  const roomImages = useMemo<LightboxImage[]>(() => {
+    const list: LightboxImage[] = [];
+    for (const m of messages) {
+      if (m.recalledAt) continue;
+      const att = resolveAttachment(m);
+      if (!att?.isImage) continue;
+      list.push({
+        src: att.url,
+        messageId: m.id,
+        senderName: m.displayName,
+        createdAt: m.createdAt,
+      });
+    }
+    return list;
+  }, [messages]);
+
+  const openImage = useCallback(
+    (messageId: string) => {
+      const idx = roomImages.findIndex((img) => img.messageId === messageId);
+      if (idx !== -1) setLightboxIndex(idx);
+    },
+    [roomImages]
+  );
 
   const isNearBottom = useCallback(() => {
     const el = scrollRef.current;
@@ -101,6 +136,10 @@ export function MessageList({
                   message={message}
                   isOwn={message.displayName === currentDisplayName}
                   onRetry={onRetry}
+                  onEdit={onEdit}
+                  onRecall={onRecall}
+                  onImageClick={openImage}
+                  onError={onError}
                 />
               </div>
             );
@@ -116,6 +155,15 @@ export function MessageList({
           <ArrowDown size={13} />
           {newMessageCount} tin nhắn mới
         </button>
+      )}
+
+      {lightboxIndex !== null && (
+        <Lightbox
+          images={roomImages}
+          index={lightboxIndex}
+          onNavigate={setLightboxIndex}
+          onClose={() => setLightboxIndex(null)}
+        />
       )}
     </div>
   );

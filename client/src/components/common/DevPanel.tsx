@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FlaskConical } from "lucide-react";
 import {
   getDevFlags,
@@ -15,30 +15,61 @@ const LABELS: Record<keyof DevFlags, string> = {
 };
 
 /**
- * Panel giả lập sự cố — CHỈ dùng để test UI states ở giai đoạn local,
+ * Dropdown giả lập sự cố — CHỈ dùng để test UI states ở giai đoạn local,
  * chỉ render khi import.meta.env.DEV, sẽ bị loại bỏ cùng stub ở giai đoạn 2.
+ * Đặt trong Topbar (tránh đè lên nội dung chat như bản fixed trước).
  */
 export function DevPanel() {
   const [flags, setFlags] = useState<DevFlags>(getDevFlags);
   const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => subscribeDevFlags(setFlags), []);
 
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const activeCount = Object.values(flags).filter(Boolean).length;
+
   return (
-    <div className="fixed bottom-4 left-4 z-40">
-      {open ? (
-        <div className="w-60 rounded-xl border border-warning/40 bg-surface p-3 shadow-lg">
-          <div className="mb-2 flex items-center justify-between">
-            <span className="flex items-center gap-1.5 text-xs font-semibold text-warning">
-              <FlaskConical size={14} /> Dev toggles (stub)
-            </span>
-            <button
-              onClick={() => setOpen(false)}
-              className="text-xs text-muted hover:text-ink"
-            >
-              Thu gọn
-            </button>
-          </div>
+    <div ref={rootRef} className="relative">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        aria-label="Mở dev toggles (giả lập sự cố)"
+        aria-expanded={open}
+        title="Dev toggles (stub)"
+        className={`relative rounded-lg border p-2 transition-colors ${
+          activeCount > 0
+            ? "border-warning/50 text-warning"
+            : "border-border text-muted hover:bg-surface-hover hover:text-ink"
+        }`}
+      >
+        <FlaskConical size={17} />
+        {activeCount > 0 && (
+          <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-warning text-[9px] font-bold text-white">
+            {activeCount}
+          </span>
+        )}
+      </button>
+
+      {open && (
+        <div className="animate-toast-in absolute right-0 top-full z-50 mt-2 w-64 rounded-xl border border-warning/40 bg-surface p-3 shadow-lg">
+          <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-warning">
+            <FlaskConical size={14} /> Dev toggles (stub)
+          </p>
           {(Object.keys(LABELS) as (keyof DevFlags)[]).map((key) => (
             <label
               key={key}
@@ -57,14 +88,6 @@ export function DevPanel() {
             Mô phỏng sự cố phía &quot;server&quot; local để kiểm tra UI states.
           </p>
         </div>
-      ) : (
-        <button
-          onClick={() => setOpen(true)}
-          aria-label="Mở dev toggles"
-          className="flex h-9 w-9 items-center justify-center rounded-full border border-warning/40 bg-surface text-warning shadow-md transition-transform hover:scale-105"
-        >
-          <FlaskConical size={16} />
-        </button>
       )}
     </div>
   );

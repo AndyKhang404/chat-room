@@ -17,15 +17,20 @@ export function createLocalSocket(): SocketClient {
   let everConnected = false;
 
   const messageListeners = new Set<(m: Message) => void>();
+  const updateListeners = new Set<(m: Message) => void>();
   const stateListeners = new Set<(s: ConnectionState) => void>();
 
   const channel = new BroadcastChannel("roomly-bus");
   channel.onmessage = (event) => {
     const data = event.data as { type?: string; message?: Message };
-    if (data?.type !== "message:new" || !data.message) return;
+    if (!data?.message) return;
     if (getDevFlags().offline) return; // đang "mất mạng" thì không nhận
     if (data.message.roomId !== currentRoom) return; // chỉ nhận đúng room đã join
-    messageListeners.forEach((l) => l(data.message as Message));
+    if (data.type === "message:new") {
+      messageListeners.forEach((l) => l(data.message as Message));
+    } else if (data.type === "message:updated") {
+      updateListeners.forEach((l) => l(data.message as Message));
+    }
   };
 
   function setState(next: ConnectionState) {
@@ -123,6 +128,58 @@ export function createLocalSocket(): SocketClient {
       messageListeners.add(listener);
       return () => {
         messageListeners.delete(listener);
+      };
+    },
+
+    async editMessage(messageId, displayName, content) {
+      await delay(latency());
+      const flags = getDevFlags();
+      if (flags.offline || flags.failSend) {
+        throw new Error("Chỉnh sửa tin nhắn thất bại");
+      }
+      const messages = load<Message[]>("messages", []);
+      const index = messages.findIndex((m) => m.id === messageId);
+      if (index === -1) throw new Error("Tin nhắn không tồn tại");
+      if (messages[index].displayName !== displayName) {
+        throw new Error("Chỉ được sửa tin nhắn của chính mình");
+      }
+      if (messages[index].recalledAt) {
+        throw new Error("Tin nhắn đã được thu hồi");
+      }
+      messages[index] = { ...messages[index], content, editedAt: Date.now() };
+      if (!save("messages", messages)) {
+        throw new Error("Bộ nhớ local đã đầy (giới hạn của bản demo local)");
+      }
+      channel.postMessage({ type: "message:updated", message: messages[index] });
+      updateListeners.forEach((l) => l(messages[index]));
+      return messages[index];
+    },
+
+    async recallMessage(messageId, displayName) {
+      await delay(latency());
+      const flags = getDevFlags();
+      if (flags.offline || flags.failSend) {
+        throw new Error("Thu hồi tin nhắn thất bại");
+      }
+      const messages = load<Message[]>("messages", []);
+      const index = messages.findIndex((m) => m.id === messageId);
+      if (index === -1) throw new Error("Tin nhắn không tồn tại");
+      if (messages[index].displayName !== displayName) {
+        throw new Error("Chỉ được thu hồi tin nhắn của chính mình");
+      }
+      messages[index] = { ...messages[index], recalledAt: Date.now() };
+      if (!save("messages", messages)) {
+        throw new Error("Bộ nhớ local đã đầy (giới hạn của bản demo local)");
+      }
+      channel.postMessage({ type: "message:updated", message: messages[index] });
+      updateListeners.forEach((l) => l(messages[index]));
+      return messages[index];
+    },
+
+    onMessageUpdate(listener) {
+      updateListeners.add(listener);
+      return () => {
+        updateListeners.delete(listener);
       };
     },
 

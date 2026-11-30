@@ -24,6 +24,8 @@ export interface UseChatResult {
   loading: boolean;
   send: (content: RichContent, attachment?: AttachmentRef) => Promise<void>;
   retry: (clientMessageId: string) => Promise<void>;
+  edit: (messageId: string, content: RichContent) => Promise<void>;
+  recall: (messageId: string) => Promise<void>;
 }
 
 export function useChat(displayName: string, roomId: string): UseChatResult {
@@ -72,6 +74,19 @@ export function useChat(displayName: string, roomId: string): UseChatResult {
         prev.some((m) => m.id === message.id)
           ? prev
           : [...prev, toLocal(message)].sort(bySeq)
+      );
+    });
+    return unsubscribe;
+  }, [roomId]);
+
+  // Message bị sửa/thu hồi (từ tab khác hoặc ack của chính mình)
+  useEffect(() => {
+    const unsubscribe = socketClient.onMessageUpdate((message) => {
+      if (message.roomId !== roomId) return;
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === message.id ? { ...toLocal(message), status: "sent" } : m
+        )
       );
     });
     return unsubscribe;
@@ -180,5 +195,29 @@ export function useChat(displayName: string, roomId: string): UseChatResult {
     }
   }, []);
 
-  return { messages, loading, send, retry };
+  const edit = useCallback(
+    async (messageId: string, content: RichContent) => {
+      const updated = await socketClient.editMessage(
+        messageId,
+        displayName,
+        content
+      );
+      setMessages((prev) =>
+        prev.map((m) => (m.id === updated.id ? toLocal(updated) : m))
+      );
+    },
+    [displayName]
+  );
+
+  const recall = useCallback(
+    async (messageId: string) => {
+      const updated = await socketClient.recallMessage(messageId, displayName);
+      setMessages((prev) =>
+        prev.map((m) => (m.id === updated.id ? toLocal(updated) : m))
+      );
+    },
+    [displayName]
+  );
+
+  return { messages, loading, send, retry, edit, recall };
 }

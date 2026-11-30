@@ -1,4 +1,4 @@
-import { FileText, RefreshCw, X } from "lucide-react";
+import { FileText, Pencil, RefreshCw, X } from "lucide-react";
 import type { UploadState } from "../../hooks/useUpload";
 import { formatFileSize } from "../../utils/format";
 
@@ -6,6 +6,8 @@ interface AttachmentPreviewProps {
   state: Exclude<UploadState, { status: "idle" }>;
   onRemove: () => void;
   onRetry: () => void;
+  /** Chỉ có khi file là ảnh — mở ImageEditorModal */
+  onEditImage?: () => void;
 }
 
 function fileLabel(state: Exclude<UploadState, { status: "idle" }>): {
@@ -28,7 +30,7 @@ function fileLabel(state: Exclude<UploadState, { status: "idle" }>): {
 }
 
 /** Preview file đính kèm trong composer: thumbnail ảnh hoặc thẻ file. */
-export function AttachmentPreview({ state, onRemove, onRetry }: AttachmentPreviewProps) {
+export function AttachmentPreview({ state, onRemove, onRetry, onEditImage }: AttachmentPreviewProps) {
   const uploading = state.status === "uploading";
   const failed = state.status === "error";
   const { name, size, isImage } = fileLabel(state);
@@ -95,6 +97,17 @@ export function AttachmentPreview({ state, onRemove, onRetry }: AttachmentPrevie
       >
         <X size={12} />
       </button>
+
+      {isImage && !uploading && onEditImage && (
+        <button
+          onClick={onEditImage}
+          aria-label="Chỉnh sửa ảnh (cắt, vẽ, thêm chữ)"
+          title="Chỉnh sửa ảnh"
+          className="absolute -left-2 -top-2 rounded-full border border-border bg-surface p-1 text-muted shadow-sm transition-colors hover:text-primary"
+        >
+          <Pencil size={12} />
+        </button>
+      )}
     </div>
   );
 }

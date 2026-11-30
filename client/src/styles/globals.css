@@ -6,7 +6,6 @@
 @theme {
   --color-primary: #4f46e5;
   --color-primary-hover: #4338ca;
-  --color-accent: #7c3aed;
   --color-success: #16a34a;
   --color-warning: #f59e0b;
   --color-error: #dc2626;
@@ -24,6 +23,13 @@
   --color-border: var(--roomly-border);
   --color-primary-light: var(--roomly-primary-light);
   --color-error-light: var(--roomly-error-light);
+  /* Accent của phòng chat — đổi theo "chủ đề cuộc trò chuyện" */
+  --color-accent: var(--room-accent, #4f46e5);
+  --color-accent-light: color-mix(
+    in srgb,
+    var(--room-accent, #4f46e5) 12%,
+    transparent
+  );
 }
 
 :root {
@@ -199,6 +205,24 @@ body {
 }
 .message-content p + p {
   margin-top: 0.25rem;
+}
+
+/* Bubble tin nhắn của mình theo chủ đề cuộc trò chuyện */
+.own-bubble {
+  background: linear-gradient(
+    135deg,
+    var(--room-bubble-from, var(--room-accent, #4f46e5)),
+    var(--room-bubble-to, var(--room-accent, #4f46e5))
+  );
+  color: #ffffff;
+  transition: background 0.2s ease;
+}
+.own-bubble .message-content,
+.own-bubble .message-content a {
+  color: #ffffff;
+}
+.own-bubble .message-content a {
+  text-decoration: underline;
 }
 
 /* Scrollbar gọn */

@@ -5,7 +5,8 @@ import type { AttachmentRef } from "../types/message";
 export type UploadState =
   | { status: "idle" }
   | { status: "uploading"; progress: number; file: File; previewUrl: string }
-  | { status: "ready"; file: AttachmentRef; previewUrl: string }
+  /** file = metadata server trả về; sourceFile = File gốc để mở lại editor ảnh */
+  | { status: "ready"; file: AttachmentRef; sourceFile: File; previewUrl: string }
   | { status: "error"; file: File; previewUrl: string; error: string };
 
 export interface UseUploadResult {
@@ -47,6 +48,7 @@ export function useUpload(onError?: (message: string) => void): UseUploadResult 
                     size: uploaded.size,
                     mimeType: uploaded.mimeType,
                   },
+                  sourceFile: s.file,
                   previewUrl: s.previewUrl,
                 }
               : s

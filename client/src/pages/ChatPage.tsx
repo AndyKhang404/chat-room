@@ -3,6 +3,7 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { chatApi, socketClient } from "../services";
 import { useChat } from "../hooks/useChat";
 import { useConnectionState } from "../hooks/useConnectionState";
+import { useRoomTheme } from "../hooks/useRoomTheme";
 import { useToast } from "../hooks/useToast";
 import { useUpload } from "../hooks/useUpload";
 import { AppLayout } from "../components/layout/AppLayout";
@@ -10,7 +11,6 @@ import { Sidebar } from "../components/layout/Sidebar";
 import { ChatHeader } from "../components/chat/ChatHeader";
 import { MessageList } from "../components/chat/MessageList";
 import { MessageComposer } from "../components/chat/MessageComposer";
-import { DevPanel } from "../components/common/DevPanel";
 import { LoadingSkeleton } from "../components/common/LoadingSkeleton";
 import { loadSession, saveSession, type Session } from "../types/session";
 import type { Room } from "../types/room";
@@ -36,7 +36,7 @@ function ChatView({ session }: { session: Session }) {
       : roomId;
 
   const connState = useConnectionState();
-  const { messages, loading, send, retry } = useChat(
+  const { messages, loading, send, retry, edit, recall } = useChat(
     session.displayName,
     effectiveRoomId
   );
@@ -82,9 +82,19 @@ function ChatView({ session }: { session: Session }) {
   };
 
   const room = rooms.find((r) => r.id === effectiveRoomId);
+  const { theme: roomTheme, setTheme: setRoomTheme } = useRoomTheme(effectiveRoomId);
 
   return (
-    <>
+    <div
+      className="contents"
+      style={
+        {
+          "--room-accent": roomTheme.accent,
+          "--room-bubble-from": roomTheme.bubbleFrom,
+          "--room-bubble-to": roomTheme.bubbleTo,
+        } as React.CSSProperties
+      }
+    >
       <AppLayout
         connState={connState}
         mobileSidebarOpen={mobileSidebarOpen}
@@ -102,7 +112,11 @@ function ChatView({ session }: { session: Session }) {
       >
         {room ? (
           <>
-            <ChatHeader room={room} />
+            <ChatHeader
+              room={room}
+              theme={roomTheme}
+              onThemeChange={setRoomTheme}
+            />
             <MessageList
               key={effectiveRoomId}
               messages={messages}
@@ -110,6 +124,9 @@ function ChatView({ session }: { session: Session }) {
               currentDisplayName={session.displayName}
               roomName={room.name}
               onRetry={retry}
+              onEdit={edit}
+              onRecall={recall}
+              onError={(text) => pushToast("error", text)}
             />
             <MessageComposer
               roomName={room.name}
@@ -121,7 +138,6 @@ function ChatView({ session }: { session: Session }) {
           <LoadingSkeleton />
         )}
       </AppLayout>
-      {import.meta.env.DEV && <DevPanel />}
-    </>
+    </div>
   );
 }

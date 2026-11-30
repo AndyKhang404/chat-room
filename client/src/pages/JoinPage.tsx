@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowRight, MessageSquareText, Moon, Sun } from "lucide-react";
+import { ArrowRight, Moon, Sun } from "lucide-react";
 import { chatApi } from "../services";
 import { useTheme } from "../hooks/useTheme";
 import { RoomIcon } from "../components/common/RoomIcon";
@@ -47,12 +47,29 @@ export function JoinPage() {
 
       <div className="w-full max-w-xl">
         <div className="mb-8 text-center">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-white shadow-lg shadow-primary/25">
-            <MessageSquareText size={26} />
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-ink">
-            Welcome to Roomly
-          </h1>
+          {theme === "dark" ? (
+            <>
+              <img
+                src="/logo-icon.png"
+                alt="Roomly logo"
+                className="mx-auto mb-4 h-14 w-14 rounded-2xl object-cover shadow-lg shadow-primary/25"
+              />
+              <h1 className="text-2xl font-bold tracking-tight text-ink">
+                Welcome to Roomly
+              </h1>
+            </>
+          ) : (
+            <>
+              <img
+                src="/logo-horizontal.png"
+                alt="Roomly"
+                className="mx-auto mb-4 h-12 w-auto"
+              />
+              <h1 className="text-2xl font-bold tracking-tight text-ink">
+                Welcome to Roomly
+              </h1>
+            </>
+          )}
           <p className="mt-1.5 text-sm text-muted">
             Connect, share and collaborate together.
           </p>
