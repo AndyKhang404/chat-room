@@ -2,6 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { uploadApi } from "../services";
 import type { AttachmentRef } from "../types/message";
 
+const ALLOWED_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+]);
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
 export type UploadState =
   | { status: "idle" }
   | { status: "uploading"; progress: number; file: File; previewUrl: string }
@@ -69,10 +77,18 @@ export function useUpload(onError?: (message: string) => void): UseUploadResult 
 
   const selectFile = useCallback(
     (file: File) => {
+      if (file.type && !ALLOWED_IMAGE_TYPES.has(file.type)) {
+        onError?.("Chỉ hỗ trợ đính kèm ảnh JPEG, PNG, WebP hoặc GIF");
+        return;
+      }
+      if (file.size > MAX_IMAGE_BYTES) {
+        onError?.("Ảnh vượt quá giới hạn 5 MB");
+        return;
+      }
       revoke(stateRef.current);
       start(file);
     },
-    [revoke, start]
+    [onError, revoke, start]
   );
 
   const retry = useCallback(() => {

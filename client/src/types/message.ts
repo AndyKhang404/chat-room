@@ -9,6 +9,8 @@ export interface Attachment {
   name: string;
   size: number;
   mimeType: string;
+  width?: number;
+  height?: number;
   /** URL do server tạo khi trả message (stub: resolve từ kho local) */
   url?: string;
 }

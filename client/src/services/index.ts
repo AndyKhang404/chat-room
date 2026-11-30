@@ -5,15 +5,23 @@ import type { Attachment, Message } from "../types/message";
 import { localChatApi } from "./local/localChatApi";
 import { createLocalSocket } from "./local/localSocket";
 import { localUploadApi } from "./local/localUploadApi";
+import { httpChatApi } from "./http/httpChatApi";
+import { createSocketIoClient } from "./http/socketIoClient";
+import { httpUploadApi } from "./http/httpUploadApi";
+
+export const IS_LOCAL_BACKEND = import.meta.env.VITE_BACKEND === "local";
 
 /**
  * Điểm ghép duy nhất giữa UI và backend.
- * Giai đoạn 1: stub local. Giai đoạn 2: thay bằng HTTP/WebSocket client thật
- * ở đúng một chỗ này, UI không đổi.
+ * Mặc định dùng HTTP/Socket.IO server thật; đặt VITE_BACKEND=local để dùng stub local.
  */
-export const chatApi: ChatApi = localChatApi;
-export const socketClient: SocketClient = createLocalSocket();
-export const uploadApi: UploadApi = localUploadApi;
+export const chatApi: ChatApi = IS_LOCAL_BACKEND ? localChatApi : httpChatApi;
+export const socketClient: SocketClient = IS_LOCAL_BACKEND
+  ? createLocalSocket()
+  : createSocketIoClient();
+export const uploadApi: UploadApi = IS_LOCAL_BACKEND
+  ? localUploadApi
+  : httpUploadApi;
 
 /** Thông tin đầy đủ để hiển thị file đính kèm của một message. */
 export interface ResolvedAttachment extends Attachment {

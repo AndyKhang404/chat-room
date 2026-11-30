@@ -14,8 +14,11 @@ function toLocal(message: Message): LocalMessage {
 }
 
 function mergeDedupe(prev: LocalMessage[], incoming: LocalMessage[]): LocalMessage[] {
-  const seen = new Set(prev.map((m) => m.id));
-  const fresh = incoming.filter((m) => !seen.has(m.id));
+  const seenIds = new Set(prev.map((m) => m.id));
+  const seenClientIds = new Set(prev.map((m) => m.clientMessageId));
+  const fresh = incoming.filter(
+    (m) => !seenIds.has(m.id) && !seenClientIds.has(m.clientMessageId)
+  );
   return [...prev, ...fresh].sort(bySeq);
 }
 
@@ -52,7 +55,7 @@ export function useChat(displayName: string, roomId: string): UseChatResult {
       .getHistory(roomId)
       .then((history) => {
         if (cancelled) return;
-        setMessages(history.map(toLocal));
+        setMessages((prev) => mergeDedupe(prev, history.map(toLocal)));
         setLoading(false);
       })
       .catch(() => {
@@ -69,7 +72,9 @@ export function useChat(displayName: string, roomId: string): UseChatResult {
     const unsubscribe = socketClient.onMessage((message) => {
       if (message.roomId !== roomId) return;
       setMessages((prev) =>
-        prev.some((m) => m.id === message.id)
+        prev.some(
+          (m) => m.id === message.id || m.clientMessageId === message.clientMessageId
+        )
           ? prev
           : [...prev, toLocal(message)].sort(bySeq)
       );

@@ -137,7 +137,7 @@ export function MessageComposer({ roomName, upload, onSend }: MessageComposerPro
         {dragging && (
           <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 bg-primary-light/90 text-sm font-semibold text-primary">
             <FileUp size={18} />
-            Thả file để đính kèm (tối đa 1 file)
+            Thả ảnh để đính kèm (tối đa 1 ảnh)
           </div>
         )}
 
@@ -160,8 +160,8 @@ export function MessageComposer({ roomName, upload, onSend }: MessageComposerPro
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={uploading}
-            aria-label="Đính kèm file"
-            title="Đính kèm file (hoặc kéo-thả / dán)"
+            aria-label="Đính kèm ảnh"
+            title="Đính kèm ảnh JPEG/PNG/WebP/GIF (hoặc kéo-thả / dán)"
             className="rounded-lg p-2 text-muted transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-40"
           >
             <Paperclip size={17} />
@@ -169,6 +169,7 @@ export function MessageComposer({ roomName, upload, onSend }: MessageComposerPro
           <input
             ref={fileInputRef}
             type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
             className="hidden"
             aria-hidden="true"
             tabIndex={-1}

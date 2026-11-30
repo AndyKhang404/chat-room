@@ -69,14 +69,10 @@ client/src/
   styles/globals.css   # design tokens + dark mode + animations
 ```
 
-## Chưa làm / giai đoạn 2
+## Giai đoạn 2 — Tích hợp backend thật
 
-- Backend thật (HTTP API + WebSocket server + lưu trữ).
-- Phân trang lịch sử khi cuộn lên (contract `getHistory(before)` đã sẵn, UI chưa gắn trigger cuộn-ngược).
-- Test tự động (hiện verify bằng build/lint + checklist test tay).
+- Đã chuyển `src/services/index.ts` sang `httpChatApi`, `httpUploadApi` và `socketIoClient` mặc định (vẫn giữ `VITE_BACKEND=local` cho stub).
+- Đã sửa 2 race condition trong `src/hooks/useChat.ts` (merge lịch sử với tin nhắn socket đến trong lúc đang tải; dedupe theo cả `id` và `clientMessageId`).
+- Đã giới hạn đính kèm trên UI chỉ nhận ảnh JPEG/PNG/WebP/GIF ≤ 5 MB (khớp với server).
+- Chi tiết kiến trúc, API và kiểm thử xem tại `../README.md` và `../docs/`.
 
-## Ghi chú xác thực
-
-- Toàn bộ code trong `client/` do coding agent sinh ra.
-- Đã verify bằng máy: `npm run build` (tsc + vite) pass, `npm run lint` 0 errors (2 warnings `only-export-components` ở provider+hook cùng file — pattern chuẩn), `vite preview` trả HTTP 200 cho `/` và `/chat`.
-- Chưa verify: chạy tay trong trình duyệt (2 tab realtime, drag-drop ảnh, giả lập sự cố bằng DevPanel) — cần người dùng kiểm tra theo checklist.
