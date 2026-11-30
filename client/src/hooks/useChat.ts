@@ -1,0 +1,184 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { chatApi, socketClient, uploadApi } from "../services";
+import type { AttachmentRef, LocalMessage, Message } from "../types/message";
+import type { RichContent } from "../types/content";
+import { useConnectionState } from "./useConnectionState";
+
+function bySeq(a: LocalMessage, b: LocalMessage): number {
+  if (a.seq !== b.seq) return a.seq - b.seq;
+  return a.createdAt - b.createdAt;
+}
+
+function toLocal(message: Message): LocalMessage {
+  return { ...message, status: "sent" };
+}
+
+function mergeDedupe(prev: LocalMessage[], incoming: LocalMessage[]): LocalMessage[] {
+  const seen = new Set(prev.map((m) => m.id));
+  const fresh = incoming.filter((m) => !seen.has(m.id));
+  return [...prev, ...fresh].sort(bySeq);
+}
+
+export interface UseChatResult {
+  messages: LocalMessage[];
+  loading: boolean;
+  send: (content: RichContent, attachment?: AttachmentRef) => Promise<void>;
+  retry: (clientMessageId: string) => Promise<void>;
+}
+
+export function useChat(displayName: string, roomId: string): UseChatResult {
+  const [messages, setMessages] = useState<LocalMessage[]>([]);
+  const [loading, setLoading] = useState(true);
+  const messagesRef = useRef<LocalMessage[]>([]);
+  const connState = useConnectionState();
+
+  // Reset khi đổi room (render-phase reset, theo khuyến nghị React)
+  const [prevRoomId, setPrevRoomId] = useState(roomId);
+  if (prevRoomId !== roomId) {
+    setPrevRoomId(roomId);
+    setLoading(true);
+    setMessages([]);
+  }
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
+  // Join room + tải lịch sử khi đổi room; leave room cũ + gỡ listener nhờ cleanup
+  useEffect(() => {
+    let cancelled = false;
+    socketClient.joinRoom(roomId);
+    chatApi
+      .getHistory(roomId)
+      .then((history) => {
+        if (cancelled) return;
+        setMessages(history.map(toLocal));
+        setLoading(false);
+      })
+      .catch(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+      socketClient.leaveRoom(roomId);
+    };
+  }, [roomId]);
+
+  // Nhận message realtime của room hiện tại
+  useEffect(() => {
+    const unsubscribe = socketClient.onMessage((message) => {
+      if (message.roomId !== roomId) return;
+      setMessages((prev) =>
+        prev.some((m) => m.id === message.id)
+          ? prev
+          : [...prev, toLocal(message)].sort(bySeq)
+      );
+    });
+    return unsubscribe;
+  }, [roomId]);
+
+  // Sau khi kết nối lại: tải phần bỏ lỡ theo seq cuối đã nhận
+  useEffect(() => {
+    if (connState !== "connected") return;
+    const lastSeq = messagesRef.current.reduce(
+      (max, m) => (Number.isFinite(m.seq) ? Math.max(max, m.seq) : max),
+      0
+    );
+    let cancelled = false;
+    chatApi
+      .getHistoryAfter(roomId, lastSeq)
+      .then((missed) => {
+        if (cancelled || missed.length === 0) return;
+        setMessages((prev) => mergeDedupe(prev, missed.map(toLocal)));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [connState, roomId]);
+
+  const send = useCallback(
+    async (content: RichContent, attachment?: AttachmentRef) => {
+      const clientMessageId = crypto.randomUUID();
+      const optimistic: LocalMessage = {
+        id: `local_${clientMessageId}`,
+        seq: Number.MAX_SAFE_INTEGER, // message lạc quan xếp cuối tới khi có ack
+        roomId,
+        clientMessageId,
+        displayName,
+        content,
+        attachment: attachment
+          ? { ...attachment, url: uploadApi.getFileUrl(attachment.id) }
+          : undefined,
+        createdAt: Date.now(),
+        status: "sending",
+      };
+      setMessages((prev) => [...prev, optimistic]);
+      try {
+        const ack = await socketClient.sendMessage({
+          roomId,
+          clientMessageId,
+          displayName,
+          content,
+          attachment,
+        });
+        // Chỉ báo "đã gửi" sau khi có ack mang id/seq do server cấp
+        setMessages((prev) =>
+          prev
+            .map((m) =>
+              m.clientMessageId === clientMessageId ? toLocal(ack) : m
+            )
+            .sort(bySeq)
+        );
+      } catch {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.clientMessageId === clientMessageId
+              ? { ...m, status: "failed" }
+              : m
+          )
+        );
+      }
+    },
+    [displayName, roomId]
+  );
+
+  // Retry giữ NGUYÊN clientMessageId để server chống trùng
+  const retry = useCallback(async (clientMessageId: string) => {
+    const failed = messagesRef.current.find(
+      (m) => m.clientMessageId === clientMessageId && m.status === "failed"
+    );
+    if (!failed) return;
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.clientMessageId === clientMessageId ? { ...m, status: "sending" } : m
+      )
+    );
+    try {
+      const ack = await socketClient.sendMessage({
+        roomId: failed.roomId,
+        clientMessageId,
+        displayName: failed.displayName,
+        content: failed.content,
+        attachment: failed.attachment,
+      });
+      setMessages((prev) =>
+        prev
+          .map((m) =>
+            m.clientMessageId === clientMessageId ? toLocal(ack) : m
+          )
+          .sort(bySeq)
+      );
+    } catch {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.clientMessageId === clientMessageId
+            ? { ...m, status: "failed" }
+            : m
+        )
+      );
+    }
+  }, []);
+
+  return { messages, loading, send, retry };
+}
