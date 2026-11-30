@@ -84,8 +84,16 @@ export function MessageList({
     if (nearBottomRef.current) setNewMessageCount(0);
   }, [isNearBottom]);
 
+  const contentRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
-    if (messages.length === 0) return;
+    if (loading || messages.length === 0) {
+      if (messages.length === 0) {
+        lastIdRef.current = null;
+        nearBottomRef.current = true;
+      }
+      return;
+    }
     const last = messages[messages.length - 1];
     const prevLastId = lastIdRef.current;
     lastIdRef.current = last.id;
@@ -100,7 +108,21 @@ export function MessageList({
     } else {
       setNewMessageCount((n) => n + 1);
     }
-  }, [messages, scrollToBottom]);
+  }, [messages, loading, scrollToBottom]);
+
+  // Giữ cuộn ở cuối khi ảnh tải xong làm tăng scrollHeight (nếu người dùng đang ở gần cuối)
+  useEffect(() => {
+    if (loading) return;
+    const el = contentRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (nearBottomRef.current) {
+        scrollToBottom();
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [loading, scrollToBottom]);
 
   if (loading) {
     return (
@@ -119,32 +141,34 @@ export function MessageList({
         aria-label="Lịch sử tin nhắn"
         aria-live="polite"
       >
-        {messages.length === 0 ? (
-          <EmptyState
-            title={`Chưa có tin nhắn nào ở #${roomName}`}
-            subtitle="Hãy là người đầu tiên bắt đầu cuộc trò chuyện."
-          />
-        ) : (
-          messages.map((message, i) => {
-            const prev = messages[i - 1];
-            const showDate =
-              !prev || !isSameDay(prev.createdAt, message.createdAt);
-            return (
-              <div key={message.id}>
-                {showDate && <DateSeparator timestamp={message.createdAt} />}
-                <MessageItem
-                  message={message}
-                  isOwn={message.displayName === currentDisplayName}
-                  onRetry={onRetry}
-                  onEdit={onEdit}
-                  onRecall={onRecall}
-                  onImageClick={openImage}
-                  onError={onError}
-                />
-              </div>
-            );
-          })
-        )}
+        <div ref={contentRef}>
+          {messages.length === 0 ? (
+            <EmptyState
+              title={`Chưa có tin nhắn nào ở #${roomName}`}
+              subtitle="Hãy là người đầu tiên bắt đầu cuộc trò chuyện."
+            />
+          ) : (
+            messages.map((message, i) => {
+              const prev = messages[i - 1];
+              const showDate =
+                !prev || !isSameDay(prev.createdAt, message.createdAt);
+              return (
+                <div key={message.id}>
+                  {showDate && <DateSeparator timestamp={message.createdAt} />}
+                  <MessageItem
+                    message={message}
+                    isOwn={message.displayName === currentDisplayName}
+                    onRetry={onRetry}
+                    onEdit={onEdit}
+                    onRecall={onRecall}
+                    onImageClick={openImage}
+                    onError={onError}
+                  />
+                </div>
+              );
+            })
+          )}
+        </div>
       </div>
 
       {newMessageCount > 0 && (

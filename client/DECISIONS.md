@@ -47,10 +47,11 @@ Cơ chế stub mô phỏng đúng contract server: ack message mang `id`/`seq`/`
 | lucide-react | ^1.84.0 | ISC | icons |
 | @fontsource-variable/inter | ^5.3.0 | OFL-1.1 | font Inter |
 | react-image-crop | ^11.1.2 | MIT | crop trong ImageEditorModal |
+| emoji-picker-react | ^5.1.4 | MIT | full Unicode emoji picker |
 
 ## Tính năng bổ sung (giai đoạn 1.5)
 
-- **Emoji picker tự build** (`src/data/emoji.ts` + `chat/EmojiPicker.tsx`): ~200 emoji chia 6 nhóm, chèn qua `editor.insertContent` (đi qua schema Tiptap, không cần sanitize thêm). Không thêm dependency.
+- **Emoji picker (`emoji-picker-react`)** (`chat/EmojiPicker.tsx`): bộ emoji Unicode đầy đủ kèm tìm kiếm, skin tones, gần đây, đồng bộ light/dark mode; chèn emoji native qua `editor.insertContent` (đi qua schema Tiptap, không cần sanitize thêm).
 - **Sửa / thu hồi tin nhắn (giống Messenger)**: hover message của mình → Sửa (Pencil, editor Tiptap inline, Enter lưu / Escape huỷ, nhãn "(đã chỉnh sửa)") / Thu hồi (Undo2, có confirm, tombstone "đã thu hồi một tin nhắn", ẩn cả file đính kèm). Contract mới: `socketClient.editMessage/recallMessage` + `onMessageUpdate`; stub kiểm tra quyền sở hữu bằng displayName, giữ nguyên id/seq, phát `message:updated` qua BroadcastChannel.
 - **Image Editor trước khi gửi** (`chat/ImageEditorModal.tsx`): nút bút trên preview ảnh → modal crop (react-image-crop, tỷ lệ tự do) + vẽ pen (6 màu, 3 nét) + thêm chữ (3 cỡ) + xoay 90° + hoàn tác (Ctrl+Z). "Xong" → export PNG → chạy lại flow upload bình thường (giữ contract "upload trước, gửi bằng id").
 - **Theme cuộc trò chuyện** (`data/chatThemes.ts` + `hooks/useRoomTheme.ts`): 8 preset màu accent, nút Palette ở ChatHeader; áp dụng cho cả phòng — đồng bộ đa tab qua BroadcastChannel `roomly-bus` + lưu `roomly:room-theme:<roomId>`. Accent đi vào: icon header, tên mình trong message, nút Gửi, focus ring composer, active room sidebar (CSS var `--room-accent`, utility `accent`/`accent-light`).

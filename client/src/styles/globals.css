@@ -207,24 +207,6 @@ body {
   margin-top: 0.25rem;
 }
 
-/* Bubble tin nhắn của mình theo chủ đề cuộc trò chuyện */
-.own-bubble {
-  background: linear-gradient(
-    135deg,
-    var(--room-bubble-from, var(--room-accent, #4f46e5)),
-    var(--room-bubble-to, var(--room-accent, #4f46e5))
-  );
-  color: #ffffff;
-  transition: background 0.2s ease;
-}
-.own-bubble .message-content,
-.own-bubble .message-content a {
-  color: #ffffff;
-}
-.own-bubble .message-content a {
-  text-decoration: underline;
-}
-
 /* Scrollbar gọn */
 .slim-scroll::-webkit-scrollbar {
   width: 6px;

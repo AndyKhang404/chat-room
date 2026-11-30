@@ -134,12 +134,12 @@ export function MessageComposer({ roomName, upload, onSend }: MessageComposerPro
     <div className="shrink-0 px-5 pb-4 pt-1">
       <div
         {...handleDropZoneEvent}
-        className={`relative overflow-hidden rounded-2xl border bg-surface shadow-sm transition-all focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20 ${
+        className={`relative rounded-2xl border bg-surface shadow-sm transition-all focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20 ${
           dragging ? "border-accent ring-2 ring-accent/30" : "border-border"
         }`}
       >
         {dragging && (
-          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 bg-primary-light/90 text-sm font-semibold text-primary">
+          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-2xl bg-primary-light/90 text-sm font-semibold text-primary">
             <FileUp size={18} />
             Thả ảnh để đính kèm (tối đa 1 ảnh)
           </div>

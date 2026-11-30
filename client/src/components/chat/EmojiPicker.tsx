@@ -1,14 +1,15 @@
-import { useEffect, useRef, useState } from "react";
-import { EMOJI_GROUPS } from "../../data/emoji";
+import { useEffect, useRef } from "react";
+import Picker, { EmojiStyle, Theme } from "emoji-picker-react";
+import { useTheme } from "../../hooks/useTheme";
 
 interface EmojiPickerProps {
   onSelect: (emoji: string) => void;
   onClose: () => void;
 }
 
-/** Popover chọn emoji tự build: tab nhóm + grid, đóng khi click ra ngoài/Escape. */
+/** Popover chọn emoji đầy đủ (emoji-picker-react), đồng bộ light/dark mode. */
 export function EmojiPicker({ onSelect, onClose }: EmojiPickerProps) {
-  const [groupId, setGroupId] = useState(EMOJI_GROUPS[0].id);
+  const { theme } = useTheme();
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -26,48 +27,23 @@ export function EmojiPicker({ onSelect, onClose }: EmojiPickerProps) {
     };
   }, [onClose]);
 
-  const group = EMOJI_GROUPS.find((g) => g.id === groupId) ?? EMOJI_GROUPS[0];
-
   return (
     <div
       ref={rootRef}
       role="dialog"
       aria-label="Chọn emoji"
-      className="animate-toast-in absolute bottom-full left-0 z-30 mb-2 w-80 rounded-2xl border border-border bg-surface shadow-xl"
+      className="animate-toast-in absolute bottom-full left-0 z-30 mb-2 overflow-hidden rounded-2xl border border-border shadow-xl"
     >
-      <div
-        role="tablist"
-        aria-label="Nhóm emoji"
-        className="flex gap-0.5 overflow-x-auto border-b border-border px-2 py-1.5"
-      >
-        {EMOJI_GROUPS.map((g) => (
-          <button
-            key={g.id}
-            role="tab"
-            aria-selected={g.id === groupId}
-            onClick={() => setGroupId(g.id)}
-            className={`shrink-0 rounded-lg px-2 py-1 text-[11px] font-semibold transition-colors ${
-              g.id === groupId
-                ? "bg-primary-light text-primary"
-                : "text-muted hover:bg-surface-hover hover:text-ink"
-            }`}
-          >
-            {g.label}
-          </button>
-        ))}
-      </div>
-      <div className="slim-scroll grid max-h-56 grid-cols-8 gap-0.5 overflow-y-auto p-2">
-        {group.emojis.map((emoji) => (
-          <button
-            key={emoji}
-            onClick={() => onSelect(emoji)}
-            aria-label={`Chèn emoji ${emoji}`}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-lg transition-colors hover:bg-surface-hover"
-          >
-            {emoji}
-          </button>
-        ))}
-      </div>
+      <Picker
+        theme={theme === "dark" ? Theme.DARK : Theme.LIGHT}
+        emojiStyle={EmojiStyle.NATIVE}
+        width={340}
+        height={400}
+        searchPlaceholder="Tìm emoji..."
+        previewConfig={{ showPreview: false }}
+        lazyLoadEmojis
+        onEmojiClick={(emojiData) => onSelect(emojiData.emoji)}
+      />
     </div>
   );
 }

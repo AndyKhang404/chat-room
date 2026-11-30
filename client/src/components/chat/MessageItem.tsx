@@ -36,14 +36,6 @@ function formatTime(timestamp: number): string {
   }).format(timestamp);
 }
 
-/** Message chỉ có file đính kèm (doc rỗng) thì không render bubble chữ */
-function hasVisibleText(doc: ProseMirrorDoc): boolean {
-  const walk = (nodes?: ProseMirrorDoc["content"]): boolean =>
-    !!nodes?.some(
-      (n) => (n.type === "text" && !!n.text?.trim()) || walk(n.content)
-    );
-  return walk(doc.content);
-}
 
 /** Editor mini cho chế độ sửa inline (Enter = lưu, Escape = huỷ). */
 function InlineMessageEditor({
@@ -156,8 +148,12 @@ export function MessageItem({
 
   return (
     <article
-      className={`animate-msg-enter group relative flex gap-3 rounded-xl px-5 py-2.5 transition-colors hover:bg-surface-hover/60 ${
-        failed ? "bg-error-light/60 hover:bg-error-light/80" : ""
+      className={`animate-msg-enter group relative flex gap-3 rounded-xl px-5 py-2.5 transition-colors ${
+        failed
+          ? "bg-error-light/60 hover:bg-error-light/80"
+          : isOwn
+            ? "bg-accent/[0.06] hover:bg-accent/[0.11]"
+            : "hover:bg-surface-hover/60"
       }`}
     >
       <div
@@ -212,11 +208,6 @@ export function MessageItem({
             onSave={saveEdit}
             onCancel={() => setEditing(false)}
           />
-        ) : isOwn && hasVisibleText(message.content.doc) ? (
-          /* Bubble gradient theo chủ đề cuộc trò chuyện (giống Messenger) */
-          <div className="own-bubble mt-1 w-fit max-w-[85%] rounded-2xl px-3.5 py-2 shadow-sm">
-            <MessageContent content={message.content} />
-          </div>
         ) : (
           <MessageContent content={message.content} />
         )}
